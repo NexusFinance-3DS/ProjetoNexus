@@ -242,11 +242,11 @@ export default function Metas() {
               <CampoFormulario accessibilityLabel="Valor já guardado" style={estilos.campo} placeholder="Quanto você já guardou?" placeholderTextColor={cores.textoIndicativo} keyboardType="decimal-pad" value={valorAtual} onChangeText={setValorAtual} mask="currency" />
               {erro ? <Text style={estilosCompartilhados.erroTexto}>{erro}</Text> : null}
               <View style={estilos.modalBotoes}>
-                <TouchableOpacity style={estilos.salvar} onPress={fecharModal} disabled={salvando}>
-                  <Text style={estilos.salvarTexto}>Cancelar</Text>
+                <TouchableOpacity style={estilos.cancelar} onPress={fecharModal} disabled={salvando}>
+                  <Text style={estilos.cancelarTexto}>Cancelar</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={estilos.cancelar} onPress={salvarMeta} disabled={salvando}>
-                  <Text style={estilos.cancelarTexto}>
+                <TouchableOpacity style={estilos.salvar} onPress={salvarMeta} disabled={salvando}>
+                  <Text style={estilos.salvarTexto}>
                     {salvando ? 'Salvando...' : modoEdicao ? 'Salvar alterações' : 'Criar meta'}
                   </Text>
                 </TouchableOpacity>

@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
 import { InputAccessoryView, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { paletas } from '../tema/paletas';
 import { ContextoAlturaCabecalho } from "./CabecalhoTela";
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { deslocamentoCampoFocado, sobreposicaoTeclado } from "./geometriaTeclado.mjs";
@@ -37,7 +38,7 @@ export function RolagemFormulario({
   style: estilo,
   ...propriedades
 }) {
-  const estilos = useEstilosTema(criarEstilos);
+  const estilos = useEstilosTema(estilosPorTema);
   const rolagem = useRef(null);
   const areaVisivel = useRef(null);
   const focado = useRef(null);
@@ -167,7 +168,7 @@ export function CampoFormulario({
     cores,
     temaEscuro
   } = useTema();
-  const estilos = useEstilosTema(criarEstilos);
+  const estilos = useEstilosTema(estilosPorTema);
   const referenciaElemento = useRef(null);
   const formulario = useContext(ContextoFormulario);
   const valorMascarado = mascara ? aplicarMascara(mascara, valor, opcoesMascara) : valor;
@@ -181,7 +182,8 @@ export function CampoFormulario({
     aoFocar?.(evento);
   }} />;
 }
-const criarEstilos = cores => StyleSheet.create({
+const estilosPorTema = {
+  escuro: StyleSheet.create({
   campo: {
     minHeight: 48,
     paddingVertical: 12,
@@ -189,10 +191,10 @@ const criarEstilos = cores => StyleSheet.create({
     flexShrink: 1
   },
   barraFerramentas: {
-    backgroundColor: cores.superficie,
+    backgroundColor: paletas.escuro.superficie,
     alignItems: 'flex-end',
     borderTopWidth: 1,
-    borderColor: cores.borda
+    borderColor: paletas.escuro.borda
   },
   concluir: {
     minHeight: 44,
@@ -200,11 +202,36 @@ const criarEstilos = cores => StyleSheet.create({
     justifyContent: 'center'
   },
   concluirTexto: {
-    color: cores.textoLink,
+    color: paletas.escuro.textoLink,
     fontSize: 17,
     fontWeight: '600'
   }
-});
+  }),
+  claro: StyleSheet.create({
+  campo: {
+    minHeight: 48,
+    paddingVertical: 12,
+    textAlignVertical: 'center',
+    flexShrink: 1
+  },
+  barraFerramentas: {
+    backgroundColor: paletas.claro.superficie,
+    alignItems: 'flex-end',
+    borderTopWidth: 1,
+    borderColor: paletas.claro.borda
+  },
+  concluir: {
+    minHeight: 44,
+    paddingHorizontal: 20,
+    justifyContent: 'center'
+  },
+  concluirTexto: {
+    color: paletas.claro.textoLink,
+    fontSize: 17,
+    fontWeight: '600'
+  }
+  }),
+};
 
 // ContextoFormulario compartilha o ID do accessory do iOS e o campo atualmente focado.
 // AreaTeclado aplica offsets seguros evitando que o cabeçalho cubra os campos.

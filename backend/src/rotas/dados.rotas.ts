@@ -1,6 +1,6 @@
 import { resumoFinanceiro } from "../servicos/financeiro";
 import { gerarRecorrencias } from "../servicos/recorrencias";
-import { confirmarTransacao, criarTransacao, converterValorMonetario, dataTransacaoValida, identificadorPositivo } from "../servicos/transacoes";
+import { atualizarTransacao, confirmarTransacao, criarTransacao, excluirTransacao, converterValorMonetario, dataTransacaoValida, identificadorPositivo } from "../servicos/transacoes";
 import { upload } from "../servicos/anexos";
 import { rotasOpcoesFinanceiras } from "./opcoesFinanceiras.rotas";
 import { Router } from 'express';
@@ -95,7 +95,9 @@ rotasDados.get('/financeiro/transacoes', async (requisicao: RequisicaoAutenticad
         DATE_FORMAT(t.data_transacao, '%Y-%m-%d') AS data,
         c.nome AS categoria, c.id_categoria AS categoriaId, tt.nome AS tipo, st.nome AS status, t.observacao,
         co.nome AS conta, co.id_conta AS contaId, tc.id_tipo_conta AS tipoContaId, tc.nome AS tipoConta, t.parcela_atual AS parcelaAtual, t.total_parcelas AS totalParcelas,
-        t.data_transacao > CURDATE() AS futura
+        t.data_transacao > CURDATE() AS futura,
+        EXISTS(SELECT 1 FROM recorrencias r WHERE r.id_transacao_origem = t.id_transacao AND r.ativa = TRUE) AS recorrente,
+        (SELECT mm.id_meta FROM movimentacoes_metas mm WHERE mm.id_transacao = t.id_transacao AND mm.tipo = 'deposito' LIMIT 1) AS metaId
        FROM transacoes t
        INNER JOIN categorias c ON c.id_categoria = t.id_categoria
        INNER JOIN tipos_transacao tt ON tt.id_tipo_transacao = t.id_tipo_transacao
@@ -123,6 +125,8 @@ rotasDados.get('/financeiro/transacoes', async (requisicao: RequisicaoAutenticad
         tipoContaId: String(linha.tipoContaId),
         contaId: String(linha.contaId),
         tipoConta: String(linha.tipoConta),
+        recorrente: Boolean(linha.recorrente),
+        metaId: linha.metaId ? String(linha.metaId) : '',
         parcelaAtual: linha.parcelaAtual === null ? null : Number(linha.parcelaAtual),
         totalParcelas: linha.totalParcelas === null ? null : Number(linha.totalParcelas),
         anexos: anexos.filter(item => String(item.transacaoId) === String(linha.id)).map(item => ({
@@ -145,11 +149,30 @@ rotasDados.post('/financeiro/transacoes', upload.single('arquivo'), async (requi
     proximo(falha);
   }
 });
+rotasDados.put('/financeiro/transacoes/:id', upload.single('arquivo'), async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
+  try {
+    const resultado = await atualizarTransacao(requisicao.userId!, requisicao.params.id, requisicao.body || {}, requisicao.file);
+    resposta.json(resultado);
+  } catch (falha) {
+    proximo(falha);
+  }
+});
+rotasDados.delete('/financeiro/transacoes/:id', async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
+  try {
+    const resultado = await excluirTransacao(requisicao.userId!, requisicao.params.id);
+    resposta.json(resultado);
+  } catch (falha) {
+    proximo(falha);
+  }
+});
 rotasDados.patch('/financeiro/transacoes/:id/confirmar', async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
   try {
-    await confirmarTransacao(requisicao.userId!, requisicao.params.id);
+    const status = await confirmarTransacao(requisicao.userId!, requisicao.params.id);
     resposta.json({
-      mensagem: 'Transação confirmada com sucesso.'
+      status,
+      mensagem: status === 'Confirmada'
+        ? 'Transação confirmada com sucesso.'
+        : 'Confirmação da transação desmarcada.'
     });
   } catch (falha) {
     proximo(falha);

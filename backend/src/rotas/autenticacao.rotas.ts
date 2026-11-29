@@ -71,10 +71,12 @@ rotasAutenticacao.post('/cadastro', async (requisicao, resposta, proximo) => {
       await conexao.commit();
       resposta.status(201).json({
         mensagem: 'Cadastro realizado com sucesso.',
+        token: criarToken(resultado.insertId),
         usuario: {
           id: resultado.insertId,
           nome,
-          email
+          email,
+          fotoPerfil: fotoComoUri(null)
         }
       });
     } catch (falha) {
@@ -208,12 +210,27 @@ rotasAutenticacao.post('/nova-senha', async (requisicao, resposta, proximo) => {
           mensagem: 'O código não confere ou expirou. Solicite outro e tente novamente.'
         });
       }
+      const [[usuario]] = await conexao.query<UserRow[]>(
+        'SELECT id_usuario, nome, email, senha_hash, ativo, foto_perfil_binaria FROM usuarios WHERE id_usuario = ? AND ativo = TRUE FOR UPDATE',
+        [recuperacao.id_usuario]
+      );
+      if (!usuario) {
+        await conexao.rollback();
+        return resposta.status(400).json({ mensagem: 'Não foi possível atualizar a senha desta conta.' });
+      }
       await conexao.execute('UPDATE usuarios SET senha_hash = ? WHERE id_usuario = ?', [await bcrypt.hash(senha, 10), recuperacao.id_usuario]);
       // Invalida também os outros códigos de recuperação ainda ativos para esta conta.
       await conexao.execute('UPDATE recuperacoes_senha SET utilizado = TRUE, utilizado_em = NOW() WHERE id_usuario = ? AND utilizado = FALSE', [recuperacao.id_usuario]);
       await conexao.commit();
       resposta.json({
-        mensagem: 'Senha alterada com sucesso.'
+        mensagem: 'Senha alterada com sucesso.',
+        token: criarToken(usuario.id_usuario),
+        usuario: {
+          id: usuario.id_usuario,
+          nome: usuario.nome,
+          email: usuario.email,
+          fotoPerfil: fotoComoUri(usuario.foto_perfil_binaria)
+        }
       });
     } catch (falha) {
       await conexao.rollback();

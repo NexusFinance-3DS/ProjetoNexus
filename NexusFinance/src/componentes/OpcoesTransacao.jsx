@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Keyboard, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { paletas } from '../tema/paletas';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import { useTema, useEstilosTema } from "../contextos/ContextoTema";
 import { CampoFormulario, RolagemFormulario, AreaTeclado } from "./LayoutFormulario";
@@ -8,7 +9,7 @@ import { CampoFormulario, RolagemFormulario, AreaTeclado } from "./LayoutFormula
 // AnexoTransacao informa nome/tamanho e permite trocar ou remover o arquivo selecionado.
 // Exibe opções de categoria, conta e ações relacionadas a uma transação.
 // Pode ser usado em menus ou formulários para padronizar seleção e callbacks.
-function SeletorOpcao({
+export function SeletorOpcao({
   rotulo,
   itens,
   valor,
@@ -18,7 +19,7 @@ function SeletorOpcao({
   const {
     cores
   } = useTema();
-  const estilos = useEstilosTema(criarEstilos);
+  const estilos = useEstilosTema(estilosPorTema);
   const [aberto, setAberto] = useState(false);
   return <>
       <Pressable disabled={desabilitado} accessibilityRole="button" accessibilityLabel={rotulo} accessibilityState={{
@@ -30,7 +31,7 @@ function SeletorOpcao({
     }} style={[estilos.seletor, desabilitado && estilos.desabilitado]}>
         <View style={estilos.valorLinha}>
           <View style={estilos.iconeCampo}>
-            <Icon name={rotulo === 'Tipo de conta' ? 'account-balance-wallet' : 'category'} color={cores.textoPrincipal} size={18} />
+            <Icon name={rotulo === 'Tipo de conta' ? 'account-balance-wallet' : rotulo === 'Situação' ? 'check-circle' : 'category'} color={cores.textoPrincipal} size={18} />
           </View>
           <View style={estilos.valorBloco}>
             <Text style={estilos.rotuloInterno}>{rotulo}</Text>
@@ -75,7 +76,7 @@ export function SeletoresTransacao({
   const {
     cores
   } = useTema();
-  const estilos = useEstilosTema(criarEstilos);
+  const estilos = useEstilosTema(estilosPorTema);
   const [aberto, setAberto] = useState(false);
   const [nome, setNome] = useState('');
   const [erro, setErro] = useState('');
@@ -131,11 +132,11 @@ export function SeletoresTransacao({
               </Text>
               {erro ? <Text style={estilos.erro}>{erro}</Text> : null}
               <View style={estilos.acoes}>
-                <Pressable disabled={salvando} accessibilityRole="button" onPress={() => setAberto(false)} style={estilos.primario}>
+                <Pressable disabled={salvando} accessibilityRole="button" onPress={() => setAberto(false)} style={estilos.secundario}>
                   <Text style={estilos.botaoTexto}>Cancelar</Text>
                 </Pressable>
-                <Pressable disabled={salvando} accessibilityRole="button" onPress={salvarCategoria} style={estilos.secundario}>
-                  <Text style={estilos.valor}>
+                <Pressable disabled={salvando} accessibilityRole="button" onPress={salvarCategoria} style={estilos.primario}>
+                  <Text style={[estilos.valor, { color: cores.sobrePrimaria, fontSize: 16, fontWeight: '700' }]}>
                     {salvando ? 'Salvando...' : 'Salvar categoria'}
                   </Text>
                 </Pressable>
@@ -153,21 +154,19 @@ export function AnexoTransacao({
   const {
     cores
   } = useTema();
-  const estilos = useEstilosTema(criarEstilos);
+  const estilos = useEstilosTema(estilosPorTema);
   return <View style={estilos.campos}>
       <View style={estilos.anexoCaixa}>
         <View style={estilos.anexoLinha}>
           <View style={estilos.iconeCampo}>
             <Icon name="attach-file" size={18} color={cores.textoPrincipal} />
           </View>
-          <View style={estilos.valorBloco}>
-            <Pressable accessibilityRole="button" accessibilityLabel={opcoes.arquivo ? 'Trocar arquivo' : 'Adicionar arquivo'} disabled={desabilitado} onPress={opcoes.selecionarArquivo} style={estilos.arquivoBotao}>
-              <Text style={estilos.valor} numberOfLines={1} ellipsizeMode="tail">{opcoes.arquivo?.name || 'Adicionar arquivo'}</Text>
-            </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={opcoes.arquivo ? 'Trocar arquivo' : 'Adicionar arquivo'} disabled={desabilitado} onPress={opcoes.selecionarArquivo} style={estilos.valorBloco}>
+            <Text style={estilos.valor} numberOfLines={1} ellipsizeMode="tail">{opcoes.arquivo?.name || 'Adicionar arquivo'}</Text>
             <Text style={estilos.legenda}>
-              {opcoes.arquivo ? `${Math.ceil((opcoes.arquivo.size || 0) / 1024)} KB · Toque para trocar` : 'Até 10 MB'}
+              {opcoes.arquivo ? `${Math.ceil((opcoes.arquivo.size || 0) / 1024)} KB · Toque para trocar` : 'PDF ou imagem · Até 10 MB'}
             </Text>
-          </View>
+          </Pressable>
           {opcoes.arquivo && <Pressable accessibilityRole="button" accessibilityLabel="Remover arquivo" disabled={desabilitado} onPress={opcoes.removerArquivo} style={estilos.iconeBotao}>
               <Icon name="close" color={cores.perigo} size={23} />
             </Pressable>}
@@ -176,20 +175,21 @@ export function AnexoTransacao({
       {opcoes.erroArquivo ? <Text style={estilos.erro}>{opcoes.erroArquivo}</Text> : null}
     </View>;
 }
-const criarEstilos = cores => StyleSheet.create({
+const estilosPorTema = {
+  escuro: StyleSheet.create({
   campos: {
     paddingHorizontal: 16,
     marginBottom: 12
   },
   rotulo: {
-    color: cores.textoPrincipal,
+    color: paletas.escuro.textoPrincipal,
     fontSize: 15,
     fontWeight: '600',
     marginLeft: 10,
     marginBottom: 6
   },
   rotuloInterno: {
-    color: cores.textoPrincipal,
+    color: paletas.escuro.textoPrincipal,
     fontSize: 11,
     fontWeight: '600',
     letterSpacing: 0.2,
@@ -197,15 +197,14 @@ const criarEstilos = cores => StyleSheet.create({
     marginBottom: 2
   },
   seletor: {
-    minHeight: 64,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 10,
-    backgroundColor: cores.campo,
-    borderRadius: 10,
+    height: 64,
+    paddingHorizontal: 14,
+    backgroundColor: paletas.escuro.campo,
+    borderWidth: 1,
+    borderColor: paletas.escuro.borda,
+    borderRadius: 14,
     justifyContent: 'center',
-    gap: 0,
-    marginBottom: 14
+    marginBottom: 10
   },
   valorLinha: {
     flexDirection: 'row',
@@ -221,12 +220,12 @@ const criarEstilos = cores => StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 8,
-    backgroundColor: cores.superficieElevada,
+    backgroundColor: paletas.escuro.superficieElevada,
     alignItems: 'center',
     justifyContent: 'center'
   },
   valor: {
-    color: cores.textoSecundario,
+    color: paletas.escuro.textoSecundario,
     fontSize: 15,
     flexShrink: 1,
     flex: 1
@@ -241,7 +240,7 @@ const criarEstilos = cores => StyleSheet.create({
     minHeight: 44
   },
   link: {
-    color: cores.textoLink,
+    color: paletas.escuro.textoLink,
     fontSize: 15,
     flexShrink: 1
   },
@@ -251,7 +250,7 @@ const criarEstilos = cores => StyleSheet.create({
   },
   sobreposicao: {
     flex: 1,
-    backgroundColor: cores.sobreposicao,
+    backgroundColor: paletas.escuro.sobreposicao,
     justifyContent: 'center',
     padding: 24
   },
@@ -262,7 +261,7 @@ const criarEstilos = cores => StyleSheet.create({
     alignSelf: 'center',
     borderRadius: 18,
     padding: 20,
-    backgroundColor: cores.superficie
+    backgroundColor: paletas.escuro.superficie
   },
   cabecalho: {
     flexDirection: 'row',
@@ -271,7 +270,7 @@ const criarEstilos = cores => StyleSheet.create({
     gap: 8
   },
   titulo: {
-    color: cores.textoPrincipal,
+    color: paletas.escuro.textoPrincipal,
     fontSize: 21,
     fontWeight: '600',
     flexShrink: 1,
@@ -291,10 +290,10 @@ const criarEstilos = cores => StyleSheet.create({
     minHeight: 52,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderColor: cores.divisor
+    borderColor: paletas.escuro.divisor
   },
   modalFundo: {
-    backgroundColor: cores.sobreposicao
+    backgroundColor: paletas.escuro.sobreposicao
   },
   modalConteudo: {
     flexGrow: 1,
@@ -306,24 +305,24 @@ const criarEstilos = cores => StyleSheet.create({
     maxWidth: 380,
     alignSelf: 'center',
     padding: 20,
-    backgroundColor: cores.superficie,
+    backgroundColor: paletas.escuro.superficie,
     borderRadius: 18
   },
   nomeCampo: {
-    color: cores.textoPrincipal,
+    color: paletas.escuro.textoPrincipal,
     fontSize: 16,
-    backgroundColor: cores.campo,
+    backgroundColor: paletas.escuro.campo,
     borderRadius: 10,
     paddingHorizontal: 12
   },
   legenda: {
-    color: cores.textoSecundario,
+    color: paletas.escuro.textoSecundario,
     fontSize: 12,
     marginTop: 5,
     marginBottom: 8
   },
   erro: {
-    color: cores.perigo,
+    color: paletas.escuro.perigo,
     fontSize: 14,
     marginVertical: 10
   },
@@ -335,34 +334,40 @@ const criarEstilos = cores => StyleSheet.create({
   },
   secundario: {
     flexGrow: 1,
-    minHeight: 48,
+    minHeight: 50,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 10
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: paletas.escuro.borda,
+    borderRadius: 14
   },
   primario: {
     flexGrow: 1,
-    minHeight: 48,
-    backgroundColor: cores.primaria,
-    borderRadius: 10,
-    padding: 12,
+    minHeight: 50,
+    backgroundColor: paletas.escuro.primaria,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center'
   },
   botaoTexto: {
-    color: cores.sobrePrimaria,
-    fontSize: 15,
-    fontWeight: '600'
+    color: paletas.escuro.textoPrincipal,
+    fontSize: 16,
+    fontWeight: '700'
   },
   anexoCaixa: {
     width: '100%',
     minHeight: 64,
-    backgroundColor: cores.campo,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingTop: 10,
-    paddingBottom: 10,
-    marginBottom: 14,
+    backgroundColor: paletas.escuro.campo,
+    borderWidth: 1,
+    borderColor: paletas.escuro.borda,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 10,
     justifyContent: 'center'
   },
   anexoLinha: {
@@ -379,4 +384,214 @@ const criarEstilos = cores => StyleSheet.create({
     flex: 1,
     minWidth: 0
   }
-});
+  }),
+  claro: StyleSheet.create({
+  campos: {
+    paddingHorizontal: 16,
+    marginBottom: 12
+  },
+  rotulo: {
+    color: paletas.claro.textoPrincipal,
+    fontSize: 15,
+    fontWeight: '600',
+    marginLeft: 10,
+    marginBottom: 6
+  },
+  rotuloInterno: {
+    color: paletas.claro.textoPrincipal,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.2,
+    textTransform: 'uppercase',
+    marginBottom: 2
+  },
+  seletor: {
+    height: 64,
+    paddingHorizontal: 14,
+    backgroundColor: paletas.claro.campo,
+    borderWidth: 1,
+    borderColor: paletas.claro.borda,
+    borderRadius: 14,
+    justifyContent: 'center',
+    marginBottom: 10
+  },
+  valorLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
+  },
+  valorBloco: {
+    flex: 1,
+    minWidth: 0,
+    justifyContent: 'center'
+  },
+  iconeCampo: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    backgroundColor: paletas.claro.superficieElevada,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  valor: {
+    color: paletas.claro.textoSecundario,
+    fontSize: 15,
+    flexShrink: 1,
+    flex: 1
+  },
+  desabilitado: {
+    opacity: 0.5
+  },
+  adicionar: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
+    minHeight: 44
+  },
+  link: {
+    color: paletas.claro.textoLink,
+    fontSize: 15,
+    flexShrink: 1
+  },
+  tentarNovamente: {
+    minHeight: 44,
+    justifyContent: 'center'
+  },
+  sobreposicao: {
+    flex: 1,
+    backgroundColor: paletas.claro.sobreposicao,
+    justifyContent: 'center',
+    padding: 24
+  },
+  dialogo: {
+    width: '100%',
+    maxWidth: 380,
+    maxHeight: '80%',
+    alignSelf: 'center',
+    borderRadius: 18,
+    padding: 20,
+    backgroundColor: paletas.claro.superficie
+  },
+  cabecalho: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8
+  },
+  titulo: {
+    color: paletas.claro.textoPrincipal,
+    fontSize: 21,
+    fontWeight: '600',
+    flexShrink: 1,
+    marginBottom: 14
+  },
+  iconeBotao: {
+    width: 44,
+    minHeight: 44,
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  option: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 52,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderColor: paletas.claro.divisor
+  },
+  modalFundo: {
+    backgroundColor: paletas.claro.sobreposicao
+  },
+  modalConteudo: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    padding: 24
+  },
+  categoriaDialogo: {
+    width: '100%',
+    maxWidth: 380,
+    alignSelf: 'center',
+    padding: 20,
+    backgroundColor: paletas.claro.superficie,
+    borderRadius: 18
+  },
+  nomeCampo: {
+    color: paletas.claro.textoPrincipal,
+    fontSize: 16,
+    backgroundColor: paletas.claro.campo,
+    borderRadius: 10,
+    paddingHorizontal: 12
+  },
+  legenda: {
+    color: paletas.claro.textoSecundario,
+    fontSize: 12,
+    marginTop: 5,
+    marginBottom: 8
+  },
+  erro: {
+    color: paletas.claro.perigo,
+    fontSize: 14,
+    marginVertical: 10
+  },
+  acoes: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 16
+  },
+  secundario: {
+    flexGrow: 1,
+    minHeight: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: paletas.claro.borda,
+    borderRadius: 14
+  },
+  primario: {
+    flexGrow: 1,
+    minHeight: 50,
+    backgroundColor: paletas.claro.primaria,
+    borderRadius: 14,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  botaoTexto: {
+    color: paletas.claro.textoPrincipal,
+    fontSize: 16,
+    fontWeight: '700'
+  },
+  anexoCaixa: {
+    width: '100%',
+    minHeight: 64,
+    backgroundColor: paletas.claro.campo,
+    borderWidth: 1,
+    borderColor: paletas.claro.borda,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    marginBottom: 10,
+    justifyContent: 'center'
+  },
+  anexoLinha: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10
+  },
+  arquivoBotao: {
+    flex: 1,
+    minHeight: 22,
+    justifyContent: 'center'
+  },
+  arquivoTexto: {
+    flex: 1,
+    minWidth: 0
+  }
+  }),
+};

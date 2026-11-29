@@ -1,7 +1,6 @@
 import { AreaTeclado, RolagemFormulario, CampoFormulario } from "./LayoutFormulario";
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Text, TouchableOpacity } from 'react-native';
-import ModalAviso from "./ModalAviso";
 import { Redirect, router } from 'expo-router';
 import { CartaoAnimado, TelaAnimada } from "./TelaAnimada";
 import { requisicaoApi } from "../servicos/api";
@@ -12,7 +11,7 @@ import { useSessao } from "../contextos/ContextoSessao";
 // Formulário reutilizado para criação ou alteração de senha.
 // Mantém visibilidade dos campos, valida correspondência e requisitos e informa erros da API.
 export default function FormularioNovaSenha({ alteracao = false }) {
-  const { encerrarSessao } = useSessao();
+  const { iniciarSessao } = useSessao();
   const recuperacao = obterRecuperacaoPendente();
   const {
     cores,
@@ -23,22 +22,8 @@ export default function FormularioNovaSenha({ alteracao = false }) {
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [erro, setErro] = useState('');
   const [carregando, setCarregando] = useState(false);
-  const [sucesso, setSucesso] = useState(false);
-  const irParaLogin = () => {
-    router.replace('/auth/login');
-  };
-  useEffect(() => {
-    if (!sucesso) return;
-
-    const temporizador = setTimeout(() => {
-      router.replace('/auth/login');
-    }, 1500);
-
-    return () => clearTimeout(temporizador);
-  }, [sucesso]);
-
   const alterarSenha = async () => {
-    if (carregando || sucesso) return;
+    if (carregando) return;
     if (!recuperacao) return setErro('Valide o código de recuperação novamente.');
     const mensagemSenha = erroSenha(senha);
     if (mensagemSenha) return setErro(mensagemSenha);
@@ -46,7 +31,7 @@ export default function FormularioNovaSenha({ alteracao = false }) {
     setCarregando(true);
     setErro('');
     try {
-      await requisicaoApi('/auth/nova-senha', {
+      const resposta = await requisicaoApi('/auth/nova-senha', {
         method: 'POST',
         body: JSON.stringify({
           ...recuperacao,
@@ -54,35 +39,36 @@ export default function FormularioNovaSenha({ alteracao = false }) {
           confirmarSenha
         })
       });
-      await encerrarSessao();
+      if (!resposta?.token || !resposta?.usuario) throw new Error('Senha alterada, mas não foi possível iniciar sua sessão.');
+      await iniciarSessao(resposta.token, resposta.usuario);
       limparRecuperacaoPendente();
-      setSucesso(true);
+      router.replace('/inicial');
     } catch (falha) {
       setErro(falha.message || 'Não foi possível alterar a senha.');
     } finally {
       setCarregando(false);
     }
   };
-  if (!recuperacao && !sucesso) return <Redirect href="/auth/recuperarSenha" />;
+  if (!recuperacao) return <Redirect href="/auth/recuperarSenha" />;
 
   return <>
     <TelaAnimada larguraMaxima={560} style={estilos.recipiente} atraso={60}>
       <AreaTeclado style={estilosTeclado.desvioArea}>
         <RolagemFormulario contentContainerStyle={estilosTeclado.centralizadoRolagemConteudo} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <CartaoAnimado style={estilos.conteudo} atraso={80}>
-            <Text style={estilos.descricao}>{alteracao ? 'Altere sua senha. Depois de salvar, entre novamente na sua conta.' : 'Crie uma nova senha para acessar sua conta.'}</Text>
+            <Text style={estilos.descricao}>{alteracao ? 'Altere sua senha para proteger sua conta.' : 'Crie uma nova senha para acessar sua conta.'}</Text>
 
             <Text style={estilos.rotulo}>Nova senha</Text>
 
-            <CampoFormulario style={estilos.campo} placeholder="Digite sua nova senha" placeholderTextColor={cores.textoIndicativo} secureTextEntry value={senha} onChangeText={setSenha} editable={!carregando && !sucesso} />
+            <CampoFormulario style={estilos.campo} placeholder="Digite sua nova senha" placeholderTextColor={cores.textoIndicativo} secureTextEntry value={senha} onChangeText={setSenha} editable={!carregando} />
 
             <Text style={estilos.rotulo}>Confirmar senha</Text>
 
-            <CampoFormulario style={estilos.campo} placeholder="Confirme sua nova senha" placeholderTextColor={cores.textoIndicativo} secureTextEntry value={confirmarSenha} onChangeText={setConfirmarSenha} editable={!carregando && !sucesso} />
+            <CampoFormulario style={estilos.campo} placeholder="Confirme sua nova senha" placeholderTextColor={cores.textoIndicativo} secureTextEntry value={confirmarSenha} onChangeText={setConfirmarSenha} editable={!carregando} />
 
             {erro ? <Text style={estilos.erro} accessibilityLiveRegion="polite">{erro}</Text> : null}
 
-            <TouchableOpacity style={estilos.botao} onPress={alterarSenha} disabled={carregando || sucesso} accessibilityRole="button">
+            <TouchableOpacity style={estilos.botao} onPress={alterarSenha} disabled={carregando} accessibilityRole="button">
               <Text style={estilos.botaoTexto}>{carregando ? 'Salvando...' : alteracao ? 'Alterar senha' : 'Salvar senha'}</Text>
             </TouchableOpacity>
           </CartaoAnimado>
@@ -90,11 +76,10 @@ export default function FormularioNovaSenha({ alteracao = false }) {
       </AreaTeclado>
     </TelaAnimada>
 
-    <ModalAviso visivel={sucesso} titulo="Senha alterada!" mensagem="Sua nova senha foi salva com sucesso. Entre na sua conta para continuar." textoBotao="Ir para o login" aoFechar={irParaLogin} />
     </>;
 }
 
 // senha: campo atual; confirmarSenha: confirmação digitada.
 // erro: mensagem exibida ao usuário; carregando: evita submissões simultâneas.
-// sucesso: mostra modal e inicia redirecionamento automático após 1,5 segundo.
+// Após a API responder, atualizar a sessão e abrir a área autenticada sem passar pelo login.
 // alterarSenha valida recuperação, força senha segura e confirma igualdade antes da API.

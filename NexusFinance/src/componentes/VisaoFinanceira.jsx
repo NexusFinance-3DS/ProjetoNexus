@@ -1,16 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions } from 'react-native';
-import { LineChart } from 'react-native-chart-kit';
+import { paletas } from '../tema/paletas';
 import Icon from '@expo/vector-icons/MaterialIcons';
-import GraficoMedido from './GraficoMedido';
 import CartaoPainel from './CartaoPainel';
+import ResumoPeriodoHistorico from './ResumoPeriodoHistorico';
 import { useSessao } from '../contextos/ContextoSessao';
 import { useEstilosTema } from '../contextos/ContextoTema';
 import { useEstilosApp } from '../style/style';
 import { apiAutenticada, formatarReais } from '../servicos/financeiro';
-
-const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
-const rotuloMes = periodo => `${MESES[Number(periodo.slice(5, 7)) - 1]}/${periodo.slice(2, 4)}`;
 
 // Níveis de alerta do limite:
 // - Verde: até 69,9%, gasto ainda dentro de uma faixa confortável;
@@ -31,7 +28,7 @@ function obterSituacaoPorPercentual(percentual) {
 }
 
 function Cartao({ titulo, subtitulo, children, style, aoExportar, exportando }) {
-  const estilos = useEstilosTema(criarEstilos);
+  const estilos = useEstilosTema(estilosPorTema);
   const { cores } = useEstilosApp();
   return <CartaoPainel style={style}>
     <View style={estilos.cabecalho}>
@@ -49,7 +46,7 @@ function Cartao({ titulo, subtitulo, children, style, aoExportar, exportando }) 
 
 
 export default function VisaoFinanceira({ dados, aoExportar, exportando = false, aoAdicionarLimite }) {
-  const estilos = useEstilosTema(criarEstilos);
+  const estilos = useEstilosTema(estilosPorTema);
   const { cores } = useEstilosApp();
   const { autenticado } = useSessao();
   const { width: largura, fontScale } = useWindowDimensions();
@@ -82,19 +79,10 @@ export default function VisaoFinanceira({ dados, aoExportar, exportando = false,
   }, [autenticado]);
 
   const larguraGrande = largura >= 900 && fontScale <= 1.3;
-  const historico = (dados.historico || []).slice(-6);
+  const historico = (dados.historico || []).slice(-12);
   const previsao = dados.previsao || { totalReceitas: 0, totalDespesas: 0, saldo: 0 };
   const categorias = dados.categorias || [];
   const referencia = dados.dataReferencia ? `${dados.dataReferencia.slice(8, 10)}/${dados.dataReferencia.slice(5, 7)}/${dados.dataReferencia.slice(0, 4)}` : 'Mês atual';
-  const chartPalette = {
-    backgroundGradientFrom: cores.superficie,
-    backgroundGradientTo: cores.superficie,
-    decimalPlaces: 0,
-    color: () => cores.primaria,
-    labelColor: () => cores.textoSecundario,
-    propsForBackgroundLines: { stroke: cores.divisor, strokeDasharray: '4 6' },
-    propsForLabels: { fontSize: 10 },
-  };
 
   const abrirModalLimite = () => {
     if (typeof aoAdicionarLimite === 'function') {
@@ -154,10 +142,8 @@ export default function VisaoFinanceira({ dados, aoExportar, exportando = false,
 
   return <View style={estilos.visaoGeral}>
     <View style={[estilos.grade, larguraGrande && estilos.duasColunas]}>
-      <Cartao titulo="Evolução do resultado" subtitulo="Receitas menos despesas realizadas" aoExportar={aoExportar ? () => aoExportar('resultados') : undefined} exportando={exportando} style={larguraGrande && estilos.coluna}>
-        {historico.length ? <GraficoMedido>
-          {width => <LineChart data={{ labels: historico.map(item => rotuloMes(item.periodo)), datasets: [{ data: historico.map(item => Number(item.saldo) || 0) }] }} width={width} height={210} fromZero withShadow={false} withOuterLines={false} bezier formatYLabel={valor => Number(valor).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })} chartConfig={chartPalette} style={estilos.chartKit} />}
-        </GraficoMedido> : <Text style={estilos.vazio}>Ainda não há histórico suficiente para exibir a evolução.</Text>}
+      <Cartao titulo="Balanço do período" subtitulo="Resultado acumulado, taxa de economia e meses positivos" aoExportar={aoExportar ? () => aoExportar('resultados') : undefined} exportando={exportando} style={larguraGrande && estilos.coluna}>
+        {historico.length ? <ResumoPeriodoHistorico historico={historico} cores={cores} /> : <Text style={estilos.vazio}>Ainda não há histórico suficiente para resumir o período.</Text>}
         {!!historico.length && <Text style={estilos.nota}>O mês atual considera os valores até a data de referência.</Text>}
       </Cartao>
 
@@ -166,7 +152,12 @@ export default function VisaoFinanceira({ dados, aoExportar, exportando = false,
         {[
           ['Receitas do mês', previsao.totalReceitas, previsao.receitasRealizadas, previsao.receitasPrevistas, cores.sucesso],
           ['Despesas do mês', previsao.totalDespesas, previsao.despesasRealizadas, previsao.despesasPrevistas, cores.perigo],
-        ].map(([nome, total, realizado, previsto, cor]) => {
+        ].map(item => {
+          const nome = item[0];
+          const total = item[1];
+          const realizado = item[2];
+          const previsto = item[3];
+          const cor = item[4];
           const realizadoSeguro = Number(realizado) || 0;
           const previstoSeguro = Number(previsto) || 0;
           const totalSeguro = Number(total) || realizadoSeguro + previstoSeguro;
@@ -329,19 +320,19 @@ export default function VisaoFinanceira({ dados, aoExportar, exportando = false,
           />
 
           <View style={estilos.modalAcoes}>
-            <Pressable style={[estilos.botaoModal, { backgroundColor: cores.primaria }]} onPress={fecharModalLimite}>
-              <Text style={[estilos.textoBotaoModal, { color: cores.sobrePrimaria }]}>Cancelar</Text>
+            <Pressable style={[estilos.botaoModal, estilos.botaoSecundario]} onPress={fecharModalLimite}>
+              <Text style={[estilos.textoBotaoModal, { color: cores.textoPrincipal }]}>Cancelar</Text>
             </Pressable>
             <Pressable
               style={[
                 estilos.botaoModal,
-                estilos.botaoSecundario,
+                { backgroundColor: cores.primaria },
                 (!valorTotalLimite || Number(String(valorTotalLimite).replace(/[R$\s.]/g, '').replace(',', '.')) <= 0) && estilos.botaoDesabilitado,
               ]}
               onPress={salvarLimite}
               disabled={!valorTotalLimite || Number(String(valorTotalLimite).replace(/[R$\s.]/g, '').replace(',', '.')) <= 0}
             >
-              <Text style={[estilos.textoBotaoModal, { color: cores.textoPrincipal }]}>Salvar</Text>
+              <Text style={[estilos.textoBotaoModal, { color: cores.sobrePrimaria }]}>Salvar</Text>
             </Pressable>
           </View>
         </Pressable>
@@ -350,7 +341,8 @@ export default function VisaoFinanceira({ dados, aoExportar, exportando = false,
   </View>;
 }
 
-const criarEstilos = cores => StyleSheet.create({
+const estilosPorTema = {
+  escuro: StyleSheet.create({
   cabecalhoLimite: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -369,70 +361,152 @@ const criarEstilos = cores => StyleSheet.create({
   },
 
   textoAdicionarLimite: {
-    color: cores.textoLink,
+    color: paletas.escuro.textoLink,
     fontSize: 13,
     fontWeight: '700',
   },
   resumoLimite: { gap: 10, marginBottom: 4 },
-  valorLimite: { color: cores.textoPrincipal, fontSize: 26, fontWeight: '700' },
-  separadorLimites: { height: 1, backgroundColor: cores.divisor, marginVertical: 8 },
+  valorLimite: { color: paletas.escuro.textoPrincipal, fontSize: 26, fontWeight: '700' },
+  separadorLimites: { height: 1, backgroundColor: paletas.escuro.divisor, marginVertical: 8 },
   visaoGeral: { gap: 16, marginTop: 16, maxWidth: '100%' },
   grade: { gap: 16, width: '100%' },
   duasColunas: { flexDirection: 'row', alignItems: 'stretch', flexWrap: 'wrap' },
   coluna: { flex: 1, minWidth: 0 },
   cabecalho: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16, flexWrap: 'wrap' },
   titulos: { flex: 1, gap: 3, minWidth: 0 },
-  titulo: { fontSize: 17, lineHeight: 23, fontWeight: '700', color: cores.textoPrincipal, flexShrink: 1 },
-  legenda: { fontSize: 12, lineHeight: 18, color: cores.textoSecundario, flexShrink: 1 },
-  botaoBaixar: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, borderColor: cores.borda, alignItems: 'center', justifyContent: 'center' },
+  titulo: { fontSize: 17, lineHeight: 23, fontWeight: '700', color: paletas.escuro.textoPrincipal, flexShrink: 1 },
+  legenda: { fontSize: 12, lineHeight: 18, color: paletas.escuro.textoSecundario, flexShrink: 1 },
+  botaoBaixar: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, borderColor: paletas.escuro.borda, alignItems: 'center', justifyContent: 'center' },
   totalLimiteBox: { flex: 1, minWidth: 0, gap: 3 },
-  valorTotalLimite: { color: cores.textoPrincipal, fontSize: 18, fontWeight: '800', flexShrink: 1 },
-  botaoAdicionarContainer: { alignSelf: 'flex-end', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: cores.primariaSuave, marginTop: 2, maxWidth: '100%' },
+  valorTotalLimite: { color: paletas.escuro.textoPrincipal, fontSize: 18, fontWeight: '800', flexShrink: 1 },
+  botaoAdicionarContainer: { alignSelf: 'flex-end', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: paletas.escuro.primariaSuave, marginTop: 2, maxWidth: '100%' },
   areaVazia: { minHeight: 130, alignItems: 'center', justifyContent: 'center', marginVertical: 8 },
-  botaoAdicionarCentralizado: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, backgroundColor: cores.primariaSuave, alignItems: 'center', justifyContent: 'center', maxWidth: '100%' },
-  textoBotaoLimite: { color: cores.primaria, fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  textoBotaoAdicionarVazio: { color: cores.primaria, fontSize: 12, fontWeight: '700', textAlign: 'center' },
-  chartKit: { borderRadius: 12, paddingRight: 8 },
-  nota: { color: cores.textoSecundario, fontSize: 12, lineHeight: 18, marginTop: 10, flexShrink: 1 },
-  linhaResumo: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: cores.divisor, gap: 8, flexShrink: 1 },
-  rotulo: { color: cores.textoPrincipal, fontSize: 14, fontWeight: '600', flexShrink: 1 },
-  valorResumo: { color: cores.textoPrincipal, fontSize: 15, fontWeight: '700', flexShrink: 1 },
-  pequeno: { color: cores.textoSecundario, fontSize: 11, lineHeight: 17, flexShrink: 1 },
+  botaoAdicionarCentralizado: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, backgroundColor: paletas.escuro.primariaSuave, alignItems: 'center', justifyContent: 'center', maxWidth: '100%' },
+  textoBotaoLimite: { color: paletas.escuro.primaria, fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  textoBotaoAdicionarVazio: { color: paletas.escuro.primaria, fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  nota: { color: paletas.escuro.textoSecundario, fontSize: 12, lineHeight: 18, marginTop: 10, flexShrink: 1 },
+  linhaResumo: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: paletas.escuro.divisor, gap: 8, flexShrink: 1 },
+  rotulo: { color: paletas.escuro.textoPrincipal, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  valorResumo: { color: paletas.escuro.textoPrincipal, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  pequeno: { color: paletas.escuro.textoSecundario, fontSize: 11, lineHeight: 17, flexShrink: 1 },
   categoria: { gap: 7, marginTop: 14, minWidth: 0 },
   categoriaCabecalho: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, minWidth: 0 },
-  trilho: { height: 8, borderRadius: 5, backgroundColor: cores.superficieElevada, overflow: 'hidden', minWidth: 0 },
+  trilho: { height: 8, borderRadius: 5, backgroundColor: paletas.escuro.superficieElevada, overflow: 'hidden', minWidth: 0 },
   preenchimento: { height: '100%', borderRadius: 5 },
   rodapeLimite: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 18, gap: 12, flexWrap: 'wrap' },
   resumoLimiteRight: { flex: 1, alignItems: 'flex-end', minWidth: 0 },
-  rotuloResumo: { color: cores.textoSecundario, fontSize: 12, lineHeight: 18, flexShrink: 1 },
-  valorResumoTotal: { color: cores.textoPrincipal, fontSize: 16, fontWeight: '700', marginTop: 4, flexShrink: 1 },
+  rotuloResumo: { color: paletas.escuro.textoSecundario, fontSize: 12, lineHeight: 18, flexShrink: 1 },
+  valorResumoTotal: { color: paletas.escuro.textoPrincipal, fontSize: 16, fontWeight: '700', marginTop: 4, flexShrink: 1 },
   valorResumoDisponivel: { fontSize: 16, fontWeight: '700', marginTop: 4, flexShrink: 1 },
   usoLimiteWrap: { marginTop: 12, minWidth: 0 },
-  trilhoResumo: { height: 8, borderRadius: 5, backgroundColor: cores.superficieElevada, overflow: 'hidden', minWidth: 0 },
-  preenchimentoResumo: { height: '100%', borderRadius: 5, backgroundColor: cores.primaria },
-  botaoOutrasCategorias: { minHeight: 40, flexDirection: 'row', alignSelf: 'center', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: cores.primariaSuave, gap: 5, paddingVertical: 10, marginTop: 5 },
-  textoBotaoOutrasCategorias: { color: cores.textoPrincipal, fontWeight: '700', fontSize: 12, textAlign: 'center' },
-  vazio: { marginVertical: 16, color: cores.textoSecundario, fontSize: 14, lineHeight: 21, flexShrink: 1 },
-  fundoModal: { flex: 1, backgroundColor: cores.sobreposicao, justifyContent: 'center', paddingHorizontal: 20 },
-  modalCartao: { backgroundColor: cores.superficie, borderRadius: 18, borderWidth: 1, borderColor: cores.borda, padding: 20, maxWidth: 520, width: '100%', alignSelf: 'center' },
-  modalTitulo: { color: cores.textoPrincipal, fontSize: 20, fontWeight: '700', marginBottom: 6, flexShrink: 1 },
-  modalDescricao: { color: cores.textoSecundario, fontSize: 13, lineHeight: 19, marginBottom: 16, flexShrink: 1 },
-  labelCampo: { color: cores.textoPrincipal, fontSize: 13, fontWeight: '600', marginBottom: 8, flexShrink: 1 },
-  campo: { minHeight: 46, backgroundColor: cores.fundo, borderWidth: 1, borderColor: cores.borda, borderRadius: 10, paddingHorizontal: 12, color: cores.textoPrincipal, marginBottom: 14 },
+  trilhoResumo: { height: 8, borderRadius: 5, backgroundColor: paletas.escuro.superficieElevada, overflow: 'hidden', minWidth: 0 },
+  preenchimentoResumo: { height: '100%', borderRadius: 5, backgroundColor: paletas.escuro.primaria },
+  botaoOutrasCategorias: { minHeight: 40, flexDirection: 'row', alignSelf: 'center', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: paletas.escuro.primariaSuave, gap: 5, paddingVertical: 10, marginTop: 5 },
+  textoBotaoOutrasCategorias: { color: paletas.escuro.textoPrincipal, fontWeight: '700', fontSize: 12, textAlign: 'center' },
+  vazio: { marginVertical: 16, color: paletas.escuro.textoSecundario, fontSize: 14, lineHeight: 21, flexShrink: 1 },
+  fundoModal: { flex: 1, backgroundColor: paletas.escuro.sobreposicao, justifyContent: 'center', paddingHorizontal: 20 },
+  modalCartao: { backgroundColor: paletas.escuro.superficie, borderRadius: 18, borderWidth: 1, borderColor: paletas.escuro.borda, padding: 20, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  modalTitulo: { color: paletas.escuro.textoPrincipal, fontSize: 20, fontWeight: '700', marginBottom: 6, flexShrink: 1 },
+  modalDescricao: { color: paletas.escuro.textoSecundario, fontSize: 13, lineHeight: 19, marginBottom: 16, flexShrink: 1 },
+  labelCampo: { color: paletas.escuro.textoPrincipal, fontSize: 13, fontWeight: '600', marginBottom: 8, flexShrink: 1 },
+  campo: { minHeight: 46, backgroundColor: paletas.escuro.fundo, borderWidth: 1, borderColor: paletas.escuro.borda, borderRadius: 10, paddingHorizontal: 12, color: paletas.escuro.textoPrincipal, marginBottom: 14 },
   modalAcoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8, flexWrap: 'wrap' },
-  botaoModal: { minHeight: 44, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10, justifyContent: 'center', alignItems: 'center', flex: 1, minWidth: 110 },
-  botaoSecundario: { backgroundColor: cores.superficieElevada },
+  botaoModal: { minHeight: 50, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, justifyContent: 'center', alignItems: 'center', flex: 1, minWidth: 110 },
+  botaoSecundario: { backgroundColor: paletas.escuro.superficie, borderWidth: 1, borderColor: paletas.escuro.borda },
   botaoDesabilitado: { opacity: 0.5 },
-  textoBotaoModal: { fontWeight: '700', fontSize: 14, textAlign: 'center' },
-  resultadoMes: { marginTop: 4, paddingVertical: 14, borderTopWidth: 1, borderTopColor: cores.divisor },
+  textoBotaoModal: { fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  resultadoMes: { marginTop: 4, paddingVertical: 14, borderTopWidth: 1, borderTopColor: paletas.escuro.divisor },
   resultadoMesCabecalho: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' },
   resultadoMesTexto: { flex: 1, minWidth: 150, gap: 3 },
   resultadoMesValor: { fontSize: 20, lineHeight: 26, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
   saldosProjecao: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
-  saldoProjecaoItem: { flexGrow: 1, flexBasis: 145, minWidth: 0, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.superficieElevada, gap: 4 },
+  saldoProjecaoItem: { flexGrow: 1, flexBasis: 145, minWidth: 0, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: paletas.escuro.borda, backgroundColor: paletas.escuro.superficieElevada, gap: 4 },
   saldoProjecaoValor: { fontSize: 16, lineHeight: 22, fontWeight: '800', flexShrink: 1 },
   resultadoMesDetalhe: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 10, flexWrap: 'wrap' },
-});
+  }),
+  claro: StyleSheet.create({
+  cabecalhoLimite: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+
+  botaoAdicionarLimite: {
+    minHeight: 42,
+    paddingHorizontal: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+  },
+
+  textoAdicionarLimite: {
+    color: paletas.claro.textoLink,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  resumoLimite: { gap: 10, marginBottom: 4 },
+  valorLimite: { color: paletas.claro.textoPrincipal, fontSize: 26, fontWeight: '700' },
+  separadorLimites: { height: 1, backgroundColor: paletas.claro.divisor, marginVertical: 8 },
+  visaoGeral: { gap: 16, marginTop: 16, maxWidth: '100%' },
+  grade: { gap: 16, width: '100%' },
+  duasColunas: { flexDirection: 'row', alignItems: 'stretch', flexWrap: 'wrap' },
+  coluna: { flex: 1, minWidth: 0 },
+  cabecalho: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 16, flexWrap: 'wrap' },
+  titulos: { flex: 1, gap: 3, minWidth: 0 },
+  titulo: { fontSize: 17, lineHeight: 23, fontWeight: '700', color: paletas.claro.textoPrincipal, flexShrink: 1 },
+  legenda: { fontSize: 12, lineHeight: 18, color: paletas.claro.textoSecundario, flexShrink: 1 },
+  botaoBaixar: { width: 38, height: 38, borderRadius: 13, borderWidth: 1, borderColor: paletas.claro.borda, alignItems: 'center', justifyContent: 'center' },
+  totalLimiteBox: { flex: 1, minWidth: 0, gap: 3 },
+  valorTotalLimite: { color: paletas.claro.textoPrincipal, fontSize: 18, fontWeight: '800', flexShrink: 1 },
+  botaoAdicionarContainer: { alignSelf: 'flex-end', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 999, backgroundColor: paletas.claro.primariaSuave, marginTop: 2, maxWidth: '100%' },
+  areaVazia: { minHeight: 130, alignItems: 'center', justifyContent: 'center', marginVertical: 8 },
+  botaoAdicionarCentralizado: { paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999, backgroundColor: paletas.claro.primariaSuave, alignItems: 'center', justifyContent: 'center', maxWidth: '100%' },
+  textoBotaoLimite: { color: paletas.claro.primaria, fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  textoBotaoAdicionarVazio: { color: paletas.claro.primaria, fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  nota: { color: paletas.claro.textoSecundario, fontSize: 12, lineHeight: 18, marginTop: 10, flexShrink: 1 },
+  linhaResumo: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: paletas.claro.divisor, gap: 8, flexShrink: 1 },
+  rotulo: { color: paletas.claro.textoPrincipal, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  valorResumo: { color: paletas.claro.textoPrincipal, fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  pequeno: { color: paletas.claro.textoSecundario, fontSize: 11, lineHeight: 17, flexShrink: 1 },
+  categoria: { gap: 7, marginTop: 14, minWidth: 0 },
+  categoriaCabecalho: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, minWidth: 0 },
+  trilho: { height: 8, borderRadius: 5, backgroundColor: paletas.claro.superficieElevada, overflow: 'hidden', minWidth: 0 },
+  preenchimento: { height: '100%', borderRadius: 5 },
+  rodapeLimite: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginTop: 18, gap: 12, flexWrap: 'wrap' },
+  resumoLimiteRight: { flex: 1, alignItems: 'flex-end', minWidth: 0 },
+  rotuloResumo: { color: paletas.claro.textoSecundario, fontSize: 12, lineHeight: 18, flexShrink: 1 },
+  valorResumoTotal: { color: paletas.claro.textoPrincipal, fontSize: 16, fontWeight: '700', marginTop: 4, flexShrink: 1 },
+  valorResumoDisponivel: { fontSize: 16, fontWeight: '700', marginTop: 4, flexShrink: 1 },
+  usoLimiteWrap: { marginTop: 12, minWidth: 0 },
+  trilhoResumo: { height: 8, borderRadius: 5, backgroundColor: paletas.claro.superficieElevada, overflow: 'hidden', minWidth: 0 },
+  preenchimentoResumo: { height: '100%', borderRadius: 5, backgroundColor: paletas.claro.primaria },
+  botaoOutrasCategorias: { minHeight: 40, flexDirection: 'row', alignSelf: 'center', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12, borderRadius: 12, backgroundColor: paletas.claro.primariaSuave, gap: 5, paddingVertical: 10, marginTop: 5 },
+  textoBotaoOutrasCategorias: { color: paletas.claro.textoPrincipal, fontWeight: '700', fontSize: 12, textAlign: 'center' },
+  vazio: { marginVertical: 16, color: paletas.claro.textoSecundario, fontSize: 14, lineHeight: 21, flexShrink: 1 },
+  fundoModal: { flex: 1, backgroundColor: paletas.claro.sobreposicao, justifyContent: 'center', paddingHorizontal: 20 },
+  modalCartao: { backgroundColor: paletas.claro.superficie, borderRadius: 18, borderWidth: 1, borderColor: paletas.claro.borda, padding: 20, maxWidth: 520, width: '100%', alignSelf: 'center' },
+  modalTitulo: { color: paletas.claro.textoPrincipal, fontSize: 20, fontWeight: '700', marginBottom: 6, flexShrink: 1 },
+  modalDescricao: { color: paletas.claro.textoSecundario, fontSize: 13, lineHeight: 19, marginBottom: 16, flexShrink: 1 },
+  labelCampo: { color: paletas.claro.textoPrincipal, fontSize: 13, fontWeight: '600', marginBottom: 8, flexShrink: 1 },
+  campo: { minHeight: 46, backgroundColor: paletas.claro.fundo, borderWidth: 1, borderColor: paletas.claro.borda, borderRadius: 10, paddingHorizontal: 12, color: paletas.claro.textoPrincipal, marginBottom: 14 },
+  modalAcoes: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 8, flexWrap: 'wrap' },
+  botaoModal: { minHeight: 50, paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, justifyContent: 'center', alignItems: 'center', flex: 1, minWidth: 110 },
+  botaoSecundario: { backgroundColor: paletas.claro.superficie, borderWidth: 1, borderColor: paletas.claro.borda },
+  botaoDesabilitado: { opacity: 0.5 },
+  textoBotaoModal: { fontWeight: '700', fontSize: 16, textAlign: 'center' },
+  resultadoMes: { marginTop: 4, paddingVertical: 14, borderTopWidth: 1, borderTopColor: paletas.claro.divisor },
+  resultadoMesCabecalho: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' },
+  resultadoMesTexto: { flex: 1, minWidth: 150, gap: 3 },
+  resultadoMesValor: { fontSize: 20, lineHeight: 26, fontWeight: '800', textAlign: 'right', flexShrink: 1 },
+  saldosProjecao: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
+  saldoProjecaoItem: { flexGrow: 1, flexBasis: 145, minWidth: 0, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: paletas.claro.borda, backgroundColor: paletas.claro.superficieElevada, gap: 4 },
+  saldoProjecaoValor: { fontSize: 16, lineHeight: 22, fontWeight: '800', flexShrink: 1 },
+  resultadoMesDetalhe: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginTop: 10, flexWrap: 'wrap' },
+  }),
+};
 // Componente responsável por exibir o panorama financeiro completo.
 // Reúne evolução histórica, projeção do mês, limite de gastos por categoria e resumo de disponibilidade.
 // Também permite adicionar ou editar o limite total e exportar alguns cartões em PDF.

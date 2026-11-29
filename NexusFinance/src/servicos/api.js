@@ -12,7 +12,7 @@ function obterUrlApi() {
   if (expoHost) return `http://${expoHost}:3000`;
   return Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
 }
-const URL_API = obterUrlApi();
+export const URL_API = obterUrlApi();
 export async function requisicaoApi(caminho, opcoes = {}) {
   let resposta;
   const multipart = typeof FormData !== 'undefined' && opcoes.body instanceof FormData;

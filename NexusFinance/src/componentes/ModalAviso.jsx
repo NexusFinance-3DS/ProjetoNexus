@@ -24,6 +24,7 @@ export default function ModalAviso({
   const fundoBotao = tipo === 'erro' ? cores.perigo : cores.primaria;
   const fundoIcone = tipo === 'erro' ? cores.perigoSuave : tipo === 'informacao' ? cores.primariaSuave : cores.sucessoSuave;
   const icone = tipo === 'erro' ? 'error-outline' : tipo === 'informacao' ? 'info-outline' : 'check';
+  const acaoDestrutiva = /sair|excluir|apagar|remover|solicitar exclusão/i.test(textoConfirmar || '') || tipo === 'erro';
   useEffect(() => {
     if (!visivel) return;
     // fecha o teclado sempre que o modal abre
@@ -74,7 +75,8 @@ export default function ModalAviso({
             <Pressable accessibilityRole="button" onPress={aoFechar} style={({
             pressed
           }) => [estilos.botao, {
-            backgroundColor: fundoBotao,
+            backgroundColor: acaoDestrutiva ? cores.primaria : fundoBotao,
+            borderWidth: 0,
             opacity: pressed ? 0.8 : 1
           }]}>
               <Text style={[estilos.textoBotao, {
@@ -82,8 +84,8 @@ export default function ModalAviso({
             }]}>{textoBotao}</Text>
             </Pressable>
             {aoConfirmar ? (
-              <Pressable accessibilityRole="button" onPress={aoConfirmar} style={[estilos.botao, { marginTop: 8, borderWidth: 1, borderColor: cores.borda }]}>
-                <Text style={[estilos.textoBotao, { color: cores.textoPrincipal }]}>{textoConfirmar}</Text>
+              <Pressable accessibilityRole="button" onPress={aoConfirmar} style={[estilos.botao, { marginTop: 8, borderWidth: 1, borderColor: acaoDestrutiva ? cores.perigo : cores.borda, backgroundColor: cores.superficie }]}> 
+                <Text style={[estilos.textoBotao, { color: acaoDestrutiva ? cores.perigo : cores.textoPrincipal }]}>{textoConfirmar}</Text>
               </Pressable>
             ) : null}
           </Animated.View>
@@ -147,14 +149,15 @@ const estilos = StyleSheet.create({
   botao: {
     marginTop: 20,
     width: '100%',
-    minHeight: 48,
-    padding: 14,
-    borderRadius: 10,
+    minHeight: 50,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center'
   },
   textoBotao: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
     textAlign: 'center'
   }
