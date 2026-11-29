@@ -242,11 +242,11 @@ export default function Metas() {
               <CampoFormulario accessibilityLabel="Valor já guardado" style={estilos.campo} placeholder="Quanto você já guardou?" placeholderTextColor={cores.textoIndicativo} keyboardType="decimal-pad" value={valorAtual} onChangeText={setValorAtual} mask="currency" />
               {erro ? <Text style={estilosCompartilhados.erroTexto}>{erro}</Text> : null}
               <View style={estilos.modalBotoes}>
-                <TouchableOpacity style={estilos.salvar} onPress={fecharModal} disabled={salvando}>
-                  <Text style={estilos.salvarTexto}>Cancelar</Text>
+                <TouchableOpacity style={estilos.cancelar} onPress={fecharModal} disabled={salvando}>
+                  <Text style={estilos.cancelarTexto}>Cancelar</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={estilos.cancelar} onPress={salvarMeta} disabled={salvando}>
-                  <Text style={estilos.cancelarTexto}>
+                <TouchableOpacity style={estilos.salvar} onPress={salvarMeta} disabled={salvando}>
+                  <Text style={estilos.salvarTexto}>
                     {salvando ? 'Salvando...' : modoEdicao ? 'Salvar alterações' : 'Criar meta'}
                   </Text>
                 </TouchableOpacity>
@@ -281,3 +281,10 @@ export default function Metas() {
       <BarraNavegacao />
     </TelaAnimada>;
 }
+
+// Gerencia metas financeiras do usuário.
+// Permite criar, ajustar valor atual e acompanhar progresso até o objetivo.
+// valorParaInput transforma número em texto brasileiro com duas casas.
+// moedaParaNumero aceita vírgula, ponto decimal ou separador de milhar brasileiro.
+// progresso limita o percentual em 100; concluida identifica meta concluída pelo status ou progresso.
+// modalVisivel separa criação/edição; metaParaExcluir controla confirmação de exclusão.

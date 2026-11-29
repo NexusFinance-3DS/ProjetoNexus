@@ -1,5 +1,8 @@
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
+// Cliente HTTP central usado pelas chamadas de API do aplicativo.
+// Detecta a URL correta em web/emulador/dispositivo e padroniza JSON, erros e mensagens ao usuário.
+// Requisições multipart são enviadas sem forçar o cabeçalho Content-Type do JSON.
 function obterUrlApi() {
   if (process.env.EXPO_PUBLIC_API_URL) {
     return process.env.EXPO_PUBLIC_API_URL.replace(/\/$/, '');
@@ -9,7 +12,7 @@ function obterUrlApi() {
   if (expoHost) return `http://${expoHost}:3000`;
   return Platform.OS === 'android' ? 'http://10.0.2.2:3000' : 'http://localhost:3000';
 }
-const URL_API = obterUrlApi();
+export const URL_API = obterUrlApi();
 export async function requisicaoApi(caminho, opcoes = {}) {
   let resposta;
   const multipart = typeof FormData !== 'undefined' && opcoes.body instanceof FormData;

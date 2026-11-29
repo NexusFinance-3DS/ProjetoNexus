@@ -10,6 +10,8 @@ import { useEstilosApp } from "../../style/style";
 import { formatarReais, apiAutenticada } from "../../servicos/financeiro";
 import { useSessao } from "../../contextos/ContextoSessao";
 import { useResumoFinanceiro } from "../../ganchos/useResumoFinanceiro";
+// Tela de perfil e dados do usuário autenticado.
+// Permite editar foto/cadastro e navegar para ações relacionadas à conta.
 export default function Perfil() {
   const {
     cores,
@@ -42,13 +44,25 @@ export default function Perfil() {
       });
       if (resultado.canceled) return;
       const arquivo = resultado.assets[0];
-      if (Platform.OS === 'web') URL.revokeObjectURL(arquivo.uri);
       if (arquivo.size > 2 * 1024 * 1024) throw new Error('Escolha uma foto de até 2 MB.');
       const formulario = new FormData();
       if (Platform.OS === 'web') {
-        formulario.append('foto', arquivo.file, arquivo.name);
+        let arquivoWeb = arquivo.file;
+        if (!(arquivoWeb instanceof Blob)) {
+          const respostaArquivo = await fetch(arquivo.uri);
+          if (!respostaArquivo.ok) throw new Error('Não foi possível ler a foto selecionada.');
+          arquivoWeb = await respostaArquivo.blob();
+        }
+        const tipo = arquivo.mimeType || arquivoWeb.type || 'image/jpeg';
+        const nome = arquivo.name || `perfil-${Date.now()}.${tipo === 'image/png' ? 'png' : 'jpg'}`;
+        formulario.append('foto', new File([arquivoWeb], nome, { type: tipo }), nome);
       } else {
-        formulario.append('foto', { uri: arquivo.uri, name: arquivo.name, type: arquivo.mimeType || 'application/octet-stream' });
+        const nome = arquivo.name || `perfil-${Date.now()}.${arquivo.mimeType === 'image/png' ? 'png' : 'jpg'}`;
+        formulario.append('foto', {
+          uri: arquivo.uri,
+          name: nome,
+          type: arquivo.mimeType || (nome.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg')
+        });
       }
       const { fotoPerfil } = await apiAutenticada('/usuarios/me/foto', { method: 'PUT', body: formulario });
       setUsuario(atual => atual?.id === usuario.id ? { ...atual, fotoPerfil } : atual);
@@ -217,3 +231,7 @@ export default function Perfil() {
       <BarraNavegacao />
     </TelaAnimada>;
 }
+// selecionandoFoto/trava impede picker duplicado; salvandoFoto controla botão enquanto envia.
+// alterarFoto valida tipo pelo picker, limite de 2 MB e envia JPEG/PNG como multipart.
+// sair tenta revogar logout no servidor, mas sempre encerra a sessão local se a API falhar.
+// totais vêm do resumo financeiro e alimentam os quatro indicadores da conta.
