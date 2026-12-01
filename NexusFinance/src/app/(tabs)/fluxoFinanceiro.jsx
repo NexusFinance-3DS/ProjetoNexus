@@ -492,7 +492,7 @@ export default function FluxoFinanceiro() {
                 <Text style={[estilos.transacaoData, { marginTop: 5 }]}>{item.status === 'Confirmada' ? (item.tipo === 'Receitas' ? 'Recebido em ' : 'Pago em ') : item.status === 'Pendente' ? 'Previsto: ' : ''}{formatarData(item.data)}</Text>
               </View>
             </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
               {(item.status === 'Pendente' || item.status === 'Confirmada') ? <View style={{ width: 170, alignItems: 'center' }}>
                 <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.status === 'Confirmada' ? 'Desmarcar' : 'Confirmar'} ${item.descricao}`} disabled={!!confirmando || item.futura} onPress={() => confirmar(item)} style={{ width: '100%', minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: item.status === 'Confirmada' ? 1 : 0, borderColor: cores.primaria, backgroundColor: item.status === 'Confirmada' ? 'transparent' : cores.primaria, opacity: item.futura ? 0.55 : 1 }}>
                   <Text style={{ color: item.status === 'Confirmada' ? cores.primaria : cores.sobrePrimaria, fontSize: 13, fontWeight: '700' }}>{confirmando === item.id ? 'Alterando...' : item.status === 'Confirmada' ? (item.tipo === 'Receitas' ? 'Desmarcar recebida' : 'Desmarcar paga') : (item.tipo === 'Receitas' ? 'Marcar recebida' : 'Marcar paga')}</Text>
