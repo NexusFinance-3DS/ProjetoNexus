@@ -237,9 +237,12 @@ export default function Metas() {
           <RolagemFormulario contentContainerStyle={[estilos.modalFundo, estilosTeclado.modalRolagemConteudo]} keyboardShouldPersistTaps="handled">
             <CartaoAnimado style={estilos.modal} atraso={30}>
               <Text accessibilityRole="header" style={estilos.modalTitulo}>{modoEdicao ? 'Editar meta' : 'Nova meta'}</Text>
-              <CampoFormulario accessibilityLabel="Nome da meta" style={estilos.campo} maxLength={150} placeholder="Ex.: Reserva de emergência" placeholderTextColor={cores.textoIndicativo} value={nomeMeta} onChangeText={setNomeMeta} />
-              <CampoFormulario accessibilityLabel="Valor da meta" style={estilos.campo} placeholder="Valor da meta" placeholderTextColor={cores.textoIndicativo} keyboardType="decimal-pad" value={valorMeta} onChangeText={setValorMeta} mask="currency" />
-              <CampoFormulario accessibilityLabel="Valor já guardado" style={estilos.campo} placeholder="Quanto você já guardou?" placeholderTextColor={cores.textoIndicativo} keyboardType="decimal-pad" value={valorAtual} onChangeText={setValorAtual} mask="currency" />
+              <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Qual é o nome da meta?</Text>
+              <CampoFormulario accessibilityLabel="Nome da meta" style={estilos.campo} maxLength={150} value={nomeMeta} onChangeText={setNomeMeta} />
+              <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Qual é o valor da meta?</Text>
+              <CampoFormulario accessibilityLabel="Valor da meta" style={estilos.campo} keyboardType="decimal-pad" value={valorMeta} onChangeText={setValorMeta} mask="currency" />
+              <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Quanto você já guardou?</Text>
+              <CampoFormulario accessibilityLabel="Valor já guardado" style={estilos.campo} keyboardType="decimal-pad" value={valorAtual} onChangeText={setValorAtual} mask="currency" />
               {erro ? <Text style={estilosCompartilhados.erroTexto}>{erro}</Text> : null}
               <View style={estilos.modalBotoes}>
                 <TouchableOpacity style={estilos.cancelar} onPress={fecharModal} disabled={salvando}>

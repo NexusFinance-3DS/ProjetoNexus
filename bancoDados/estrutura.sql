@@ -623,8 +623,7 @@ VALUES
 INSERT INTO status_transacao (nome)
 VALUES
 ('Pendente'),
-('Confirmada'),
-('Cancelada');
+('Confirmada');
 
 
 -- =====================================================

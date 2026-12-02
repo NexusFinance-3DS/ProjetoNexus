@@ -142,7 +142,7 @@ export default function Perfil() {
 
               <View style={estilos.itemResumo}>
                 <Icon name="savings" size={35} color={cores.primaria} />
-                <Text style={estilos.rotuloResumo}>Resultado mensal</Text>
+                <Text style={estilos.rotuloResumo}>Resultado</Text>
                 <Text style={estilos.valorResumo}>
                   {formatarReais(totais.totalReceitas - totais.totalDespesas)}
                 </Text>

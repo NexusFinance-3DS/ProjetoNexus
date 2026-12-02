@@ -255,6 +255,16 @@ export default function VisaoFinanceira({ dados, aoExportar, exportando = false,
                 {situacaoGastoTotal}
               </Text>
             </View>
+            {percentualUtilizado >= 70 && (
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, padding: 10, borderRadius: 10, marginTop: 12, backgroundColor: percentualUtilizado >= 100 ? cores.perigoSuave : cores.superficieElevada }}>
+                <Icon name="warning-amber" size={18} color={percentualUtilizado >= 100 ? cores.perigo : cores.graficoLaranja} />
+                <Text accessibilityLiveRegion="polite" style={{ flex: 1, color: percentualUtilizado >= 100 ? cores.perigo : cores.graficoLaranja, fontSize: 13, lineHeight: 18, fontWeight: '600' }}>
+                  {percentualUtilizado >= 100
+                    ? 'Você atingiu ou ultrapassou seu limite mensal de gastos.'
+                    : `Atenção: você já utilizou ${percentualUtilizado.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do limite mensal.`}
+                </Text>
+              </View>
+            )}
           </View>
         ) : (
           <View style={estilos.areaVazia}>
