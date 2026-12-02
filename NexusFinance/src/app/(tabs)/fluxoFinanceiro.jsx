@@ -150,7 +150,7 @@ export default function FluxoFinanceiro() {
       setTransacoes(itens => itens.map(t => t.id === item.id ? {
         ...t,
         status: novoStatus,
-        podeConfirmar: novoStatus === 'Pendente' && !t.futura
+        podeConfirmar: novoStatus === 'Pendente'
       } : t));
     } catch (falha) {
       setErro(falha.message);
@@ -244,7 +244,7 @@ export default function FluxoFinanceiro() {
     setSalvandoEdicao(true); setErroEdicao('');
     try {
       await apiAutenticada(`/financeiro/transacoes/${detalhe.id}`, { method: 'PUT', body: prepararAtualizacaoEdicao({ ...edicao, valor, data: dataIso, recorrente: Boolean(edicao.recorrente), metaId: enviarParaMetaEdicao ? metaIdEdicao : '' }) });
-      setTransacoes(itens => itens.map(item => item.id === detalhe.id ? { ...item, descricao: edicao.descricao.trim(), valor, data: dataIso, status: edicao.status, observacao: edicao.observacao.trim(), categoria: opcoesEdicao.categorias.find(opcao => String(opcao.id) === String(edicao.categoriaId))?.nome || item.categoria, tipoConta: opcoesEdicao.tiposConta.find(opcao => String(opcao.id) === String(edicao.tipoContaId))?.nome || item.tipoConta, podeConfirmar: edicao.status === 'Pendente' && dataIso <= hoje() } : item));
+      setTransacoes(itens => itens.map(item => item.id === detalhe.id ? { ...item, descricao: edicao.descricao.trim(), valor, data: dataIso, status: edicao.status, observacao: edicao.observacao.trim(), categoria: opcoesEdicao.categorias.find(opcao => String(opcao.id) === String(edicao.categoriaId))?.nome || item.categoria, tipoConta: opcoesEdicao.tiposConta.find(opcao => String(opcao.id) === String(edicao.tipoContaId))?.nome || item.tipoConta, podeConfirmar: edicao.status === 'Pendente' } : item));
       setRevisao(valorAnterior => valorAnterior + 1);
       setDetalhe(null); setEditando(false);
     } catch (falha) { setErroEdicao(falha.message || 'Não foi possível atualizar o lançamento.'); } finally { setSalvandoEdicao(false); }
@@ -400,7 +400,6 @@ export default function FluxoFinanceiro() {
       const statusCorresponde =
         statusFiltro === 'Todos' ||
         (statusFiltro === 'Confirmada' && item.status === 'Confirmada') ||
-        (statusFiltro === 'Cancelada' && item.status === 'Cancelada') ||
         (statusFiltro === 'Pendente' && situacaoExibida(item, hoje()) === 'Pendente') ||
         (statusFiltro === 'Agendada' && situacaoExibida(item, hoje()) === 'Agendada') ||
         (statusFiltro === 'Atrasada' && situacaoExibida(item, hoje()) === 'Atrasada');
@@ -494,10 +493,9 @@ export default function FluxoFinanceiro() {
             </View>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'center', gap: 5, marginTop: 6, flexWrap: 'wrap' }}>
               {(item.status === 'Pendente' || item.status === 'Confirmada') ? <View style={{ width: 170, alignItems: 'center' }}>
-                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.status === 'Confirmada' ? 'Desmarcar' : 'Confirmar'} ${item.descricao}`} disabled={!!confirmando || item.futura} onPress={() => confirmar(item)} style={{ width: '100%', minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: item.status === 'Confirmada' ? 1 : 0, borderColor: cores.primaria, backgroundColor: item.status === 'Confirmada' ? 'transparent' : cores.primaria, opacity: item.futura ? 0.55 : 1 }}>
+                <TouchableOpacity accessibilityRole="button" accessibilityLabel={`${item.status === 'Confirmada' ? 'Desmarcar' : 'Confirmar'} ${item.descricao}`} disabled={!!confirmando} onPress={() => confirmar(item)} style={{ width: '100%', minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 12, borderRadius: 12, borderWidth: item.status === 'Confirmada' ? 1 : 0, borderColor: cores.primaria, backgroundColor: item.status === 'Confirmada' ? 'transparent' : cores.primaria, opacity: 1 }}>
                   <Text style={{ color: item.status === 'Confirmada' ? cores.primaria : cores.sobrePrimaria, fontSize: 13, fontWeight: '700' }}>{confirmando === item.id ? 'Alterando...' : item.status === 'Confirmada' ? (item.tipo === 'Receitas' ? 'Desmarcar recebida' : 'Desmarcar paga') : (item.tipo === 'Receitas' ? 'Marcar recebida' : 'Marcar paga')}</Text>
                 </TouchableOpacity>
-                {item.status === 'Pendente' && item.futura ? <Text style={{ color: cores.textoSecundario, fontSize: 11, marginTop: 4, textAlign: 'center' }}>Disponível em {formatarData(item.data)}</Text> : null}
               </View> : null}
               <TouchableOpacity accessibilityRole="button" accessibilityLabel={`Ver detalhes de ${item.descricao}`} onPress={() => abrirDetalhes(item)} style={{ minHeight: 44, minWidth: 110, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, alignItems: 'center' }}>
                 <Text style={{ color: cores.textoPrincipal, fontSize: 13, fontWeight: '700' }}>Ver detalhes</Text>
@@ -552,7 +550,6 @@ export default function FluxoFinanceiro() {
                 { valor: 'Pendente', rotulo: 'Pendentes' },
                 { valor: 'Agendada', rotulo: 'Agendadas' },
                 { valor: 'Atrasada', rotulo: 'Atrasadas' },
-                { valor: 'Cancelada', rotulo: 'Canceladas' },
               ]}
               selecionado={statusRascunho}
               aoSelecionar={setStatusRascunho}
@@ -752,10 +749,10 @@ export default function FluxoFinanceiro() {
               <View style={estilosReceita.campoCompleto}>
                 <SeletorOpcao
                   rotulo="Situação"
-                  itens={[{ id: 'Confirmada', nome: detalhe.tipo === 'Receitas' ? 'Recebida' : 'Paga' }, { id: 'Pendente', nome: 'Pendente' }, { id: 'Cancelada', nome: 'Cancelada' }]}
+                  itens={[{ id: 'Confirmada', nome: detalhe.tipo === 'Receitas' ? 'Recebida' : 'Paga' }, { id: 'Pendente', nome: 'Pendente' }]}
                   valor={edicao.status}
                   aoAlterar={status => {
-                    setEdicao(atual => ({ ...atual, status, ...(status === 'Cancelada' ? { recorrente: false } : {}) }));
+                    setEdicao(atual => ({ ...atual, status }));
                     if (status !== 'Confirmada' && enviarParaMetaEdicao) {
                       setEnviarParaMetaEdicao(false);
                       setMetaIdEdicao('');
@@ -774,7 +771,7 @@ export default function FluxoFinanceiro() {
                   accessibilityLabel={detalhe.tipo === 'Receitas' ? 'Receita fixa' : 'Despesa fixa'}
                   value={Boolean(edicao.recorrente)}
                   onValueChange={recorrente => setEdicao(atual => ({ ...atual, recorrente }))}
-                  disabled={salvandoEdicao || Number(detalhe.totalParcelas || 0) > 1 || edicao.status === 'Cancelada'}
+                  disabled={salvandoEdicao || Number(detalhe.totalParcelas || 0) > 1}
                 />
               </View>
               {detalhe.tipo === 'Receitas' ? <>
@@ -879,7 +876,7 @@ export default function FluxoFinanceiro() {
           </View> : null}
 
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: cores.borda }}>
-            <TouchableOpacity accessibilityRole="button" onPress={fecharDetalhes} disabled={salvandoEdicao || excluindoLancamento} style={{ minHeight: 50, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: cores.borda }}>
+            <TouchableOpacity accessibilityRole="button" onPress={fecharDetalhes} disabled={salvandoEdicao || excluindoLancamento || cancelandoLancamento} style={{ minHeight: 50, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: cores.borda }}>
               <Text style={{ color: cores.textoPrincipal, fontWeight: '700', fontSize: 16 }}>Fechar</Text>
             </TouchableOpacity>
             {editando ? <TouchableOpacity accessibilityRole="button" onPress={salvarEdicao} disabled={salvandoEdicao} style={{ minHeight: 50, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, backgroundColor: cores.primaria }}>
@@ -930,7 +927,6 @@ async function visualizarAnexo(anexo) {
 
 function situacaoExibida(item, dataHoje) {
   if (item.status === 'Confirmada') return item.tipo === 'Receitas' ? 'Recebida' : 'Paga';
-  if (item.status === 'Cancelada') return 'Cancelada';
   if (item.status === 'Pendente' && item.futura) return 'Agendada';
   if (item.status === 'Pendente' && String(item.data).slice(0, 10) < dataHoje) return 'Atrasada';
   return 'Pendente';

@@ -34,16 +34,15 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
   const [[linha]] = await conexao.query<RowDataPacket[]>(`SELECT
     DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoje,
     (SELECT COALESCE(SUM(saldo_inicial), 0) FROM contas WHERE id_usuario = ?) AS inicial,
-    COALESCE(SUM(CASE WHEN st.nome = 'Confirmada' AND t.data_transacao <= CURDATE()
+    COALESCE(SUM(CASE WHEN st.nome = 'Confirmada'
       THEN IF(tt.nome = 'Receita', t.valor, -t.valor) ELSE 0 END), 0) AS realizado,
     COALESCE(SUM(CASE WHEN (
-      (st.nome = 'Pendente' AND t.data_transacao >= DATE_FORMAT(CURDATE(), '%Y-%m-01'))
-      OR (st.nome = 'Confirmada' AND t.data_transacao > CURDATE())
+      st.nome IN ('Pendente', 'Cancelada') AND t.data_transacao >= DATE_FORMAT(CURDATE(), '%Y-%m-01')
     ) AND t.data_transacao <= LAST_DAY(CURDATE())
       THEN IF(tt.nome = 'Receita', t.valor, -t.valor) ELSE 0 END), 0) AS aRealizar
     FROM transacoes t JOIN tipos_transacao tt USING (id_tipo_transacao)
     JOIN status_transacao st USING (id_status_transacao)
-    WHERE t.id_usuario = ? AND st.nome <> 'Cancelada'`, [idUsuario, idUsuario]);
+    WHERE t.id_usuario = ?`, [idUsuario, idUsuario]);
   const hoje = String(linha.hoje);
   // Metas são objetivos internos de planejamento e seus depósitos não são
   // despesas nem retiram dinheiro da conta. Por isso não entram no cálculo do saldo.
@@ -66,11 +65,11 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
     ORDER BY c.padrao DESC, c.nome`, [idUsuario]);
   const [linhas] = await conexao.query<RowDataPacket[]>(`SELECT
     DATE_FORMAT(t.data_transacao, '%Y-%m') AS periodo, tt.nome AS tipo, c.nome AS categoria,
-    (st.nome = 'Confirmada' AND t.data_transacao <= ?) AS realizado, SUM(t.valor) AS valor
+    (st.nome = 'Confirmada') AS realizado, SUM(t.valor) AS valor
     FROM transacoes t JOIN tipos_transacao tt USING (id_tipo_transacao)
     JOIN status_transacao st USING (id_status_transacao) JOIN categorias c USING (id_categoria)
-    WHERE t.id_usuario = ? AND st.nome <> 'Cancelada' AND t.data_transacao >= ? AND t.data_transacao <= LAST_DAY(?)
-    GROUP BY periodo, tt.nome, c.nome, realizado`, [hoje, idUsuario, `${periodos[0]}-01`, hoje]);
+    WHERE t.id_usuario = ? AND t.data_transacao >= ? AND t.data_transacao <= LAST_DAY(?)
+    GROUP BY periodo, tt.nome, c.nome, realizado`, [idUsuario, `${periodos[0]}-01`, hoje]);
   // Criamos os doze meses antes de acumular para preservar meses sem movimentação com zeros.
   // Isso também garante que telas e gráficos recebam sempre uma série de tamanho fixo.
   const historico = periodos.map(periodo => ({
@@ -80,9 +79,9 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
     saldo: 0
   }));
   // Separação usada pela projeção:
-  // realizado = Confirmada e com data igual ou anterior à data de referência;
-  // previsto = Pendente ou com data futura dentro deste mês;
-  // cancelada = não entra em nenhum dos valores.
+  // realizado = Confirmada, mesmo quando o usuário paga ou recebe antes da data prevista;
+  // previsto = Pendente dentro deste mês;
+  // registros antigos cancelados aparecem como pendentes até serem atualizados ou apagados.
   const previsao = {
     totalReceitas: 0,
     totalDespesas: 0,

@@ -47,12 +47,10 @@ export async function confirmarTransacao(idUsuario: number, idTransacao: unknown
   const conexao = await bancoDados.getConnection();
   try {
     await conexao.beginTransaction();
-    const [[transacao]] = await conexao.query<RowDataPacket[]>(`SELECT st.nome AS status, t.data_transacao > CURDATE() AS futura
+    const [[transacao]] = await conexao.query<RowDataPacket[]>(`SELECT st.nome AS status
        FROM transacoes t JOIN status_transacao st USING (id_status_transacao)
        WHERE t.id_transacao = ? AND t.id_usuario = ? FOR UPDATE`, [id, idUsuario]);
     if (!transacao) throw new ErroApi(404, 'Transação não encontrada.');
-    if (transacao.status === 'Cancelada') throw new ErroApi(409, 'Uma transação cancelada não pode ser confirmada ou desmarcada.');
-    if (transacao.futura) throw new ErroApi(409, 'Aguarde a data do lançamento para alterar a confirmação desta transação.');
 
     const novoStatus = transacao.status === 'Confirmada' ? 'Pendente' : 'Confirmada';
     await conexao.execute(`UPDATE transacoes SET id_status_transacao =
@@ -221,7 +219,7 @@ export async function atualizarTransacao(idUsuario: number, idTransacao: unknown
   if (!idCategoria) throw new ErroApi(400, 'Selecione uma categoria válida.');
   if (!idTipoConta) throw new ErroApi(400, 'Selecione um tipo de conta válido.');
   if (corpo.metaId !== undefined && corpo.metaId !== null && corpo.metaId !== '' && !metaId) throw new ErroApi(400, 'Selecione uma meta válida.');
-  if (statusNome !== 'Pendente' && statusNome !== 'Confirmada' && statusNome !== 'Cancelada') throw new ErroApi(400, 'Status inválido.');
+  if (statusNome !== 'Pendente' && statusNome !== 'Confirmada') throw new ErroApi(400, 'Status inválido.');
   if (arquivo && !arquivo.size) throw new ErroApi(400, 'O arquivo está vazio.');
   let anexoValidado: { tipo: string; checksum: string } | null = null;
   if (arquivo) {
@@ -247,7 +245,6 @@ export async function atualizarTransacao(idUsuario: number, idTransacao: unknown
       const [[relogio]] = await conexao.query<RowDataPacket[]>("SELECT DATE_FORMAT(CURDATE(), '%Y-%m-%d') AS hoje");
       if (data > relogio.hoje) throw new ErroApi(400, 'Receitas futuras não podem ser enviadas para uma meta.');
     }
-    if (recorrente && statusNome === 'Cancelada') throw new ErroApi(400, 'Um lançamento cancelado não pode ser recorrente.');
     if (recorrente && Number(transacao.totalParcelas || 0) > 1) throw new ErroApi(400, 'Uma parcela não pode ser recorrente.');
 
     const [[categoria]] = await conexao.query<RowDataPacket[]>(`SELECT id_categoria AS id FROM categorias
