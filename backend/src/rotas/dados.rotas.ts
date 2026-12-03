@@ -45,7 +45,7 @@ rotasDados.put('/configuracoes', async (requisicao: RequisicaoAutenticada, respo
     if (tema !== undefined && tema !== 'claro' && tema !== 'escuro') return resposta.status(400).json({
       mensagem: 'Escolha tema claro ou escuro.'
     });
-    const limiteNumerico = limiteGastoTotal === undefined ? undefined : Number(limiteGastoTotal);
+    const limiteNumerico = limiteGastoTotal === undefined ? undefined : converterValorMonetario(limiteGastoTotal);
     if (limiteNumerico !== undefined && (!Number.isFinite(limiteNumerico) || limiteNumerico < 0)) return resposta.status(400).json({
       mensagem: 'Informe um valor de limite válido.'
     });

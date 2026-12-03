@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "test": "npm run build && node --test tests/regras.test.cjs",
+    "test:integration": "npm run build && node --test tests/integracao.test.cjs",
     "dev": "tsx watch src/servidor.ts",
     "build": "tsc",
     "start": "node dist/servidor.js",

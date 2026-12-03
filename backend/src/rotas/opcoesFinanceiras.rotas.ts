@@ -82,9 +82,10 @@ rotasOpcoesFinanceiras.get('/financeiro/anexos/:id', async (requisicao: Requisic
   try {
     const id = identificadorPositivo(requisicao.params.id);
     if (!id) throw new ErroApi(400, 'Anexo inválido.');
-    const [[anexo]] = await bancoDados.query<RowDataPacket[]>(`SELECT a.nome_arquivo, a.caminho_arquivo FROM anexos_transacao a
+    const [[anexo]] = await bancoDados.query<RowDataPacket[]>(`SELECT a.nome_arquivo, a.caminho_arquivo, a.tipo_arquivo FROM anexos_transacao a
        INNER JOIN transacoes t ON t.id_transacao = a.id_transacao WHERE a.id_anexo = ? AND t.id_usuario = ?`, [id, requisicao.userId]);
     if (!anexo || !/^[0-9a-f-]{36}$/i.test(anexo.caminho_arquivo)) throw new ErroApi(404, 'Anexo não encontrado.');
+    resposta.type(anexo.tipo_arquivo);
     resposta.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(anexo.nome_arquivo)}`);
     resposta.sendFile(path.join(diretorioAnexos, anexo.caminho_arquivo), falha => {
       if (falha && !resposta.headersSent) proximo(new ErroApi(404, 'Arquivo não encontrado.'));

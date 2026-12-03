@@ -3,7 +3,8 @@ import Paginacao from '../../componentes/Paginacao';
 import CampoData from '../../componentes/CampoData';
 import { dataParaIso, formatarEntradaData } from '../../servicos/entradaData.mjs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Platform, ScrollView, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, Switch, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useIsFocused, useLocalSearchParams } from 'expo-router';
 import BarraNavegacao from "../../componentes/BarraNavegacao";
 import { CartaoAnimado, TelaAnimada } from "../../componentes/TelaAnimada";
@@ -18,6 +19,7 @@ import { abrirAnexo } from '../../servicos/arquivos';
 const LIMITE = 10;
 const ABAS = ['Geral', 'Receitas', 'Despesas'];
 const SEM_PERIODO = { inicio: '', fim: '' };
+const rascunhoLancamento = item => ({ descricao: item.descricao, valor: Number(item.valor).toFixed(2).replace('.', ','), data: formatarEntradaData(item.data), status: item.status, observacao: item.observacao || '', categoriaId: item.categoriaId, tipoContaId: item.tipoContaId, recorrente: Boolean(item.recorrente) });
 
 function periodoRapido(atual) {
   const hoje = new Date();
@@ -65,6 +67,11 @@ function OpcoesFiltro({ opcoes, selecionado, aoSelecionar, cores }) {
 }
 
 export default function FluxoFinanceiro() {
+  const { width: larguraTela } = useWindowDimensions();
+  const margens = useSafeAreaInsets();
+  const rolagemDetalhe = useRef(null);
+  const travaEdicao = useRef(false);
+  const pedidoDetalhe = useRef(0);
   const {
     cores,
     estilosFluxoFinanceiro: estilos,
@@ -104,6 +111,9 @@ export default function FluxoFinanceiro() {
   const [excluindoLancamento, setExcluindoLancamento] = useState(false);
   const [salvandoEdicao, setSalvandoEdicao] = useState(false);
   const [erroEdicao, setErroEdicao] = useState('');
+  const [erroOpcoesEdicao, setErroOpcoesEdicao] = useState('');
+  const [destinoDescarte, setDestinoDescarte] = useState(null);
+  const [mensagemEdicao, setMensagemEdicao] = useState('');
   const [opcoesEdicao, setOpcoesEdicao] = useState({ categorias: [], tiposConta: [] });
   const [carregandoOpcoesEdicao, setCarregandoOpcoesEdicao] = useState(false);
   const [metasEdicao, setMetasEdicao] = useState([]);
@@ -137,6 +147,18 @@ export default function FluxoFinanceiro() {
       ativo = false;
     };
   }, [estaEmFoco, revisao]);
+  async function visualizarAnexo(anexo) {
+    if (!anexo || abrindoAnexo) return;
+    setAbrindoAnexo(anexo.id);
+    setErroAnexo('');
+    try {
+      await abrirAnexo(anexo);
+    } catch (falha) {
+      setErroAnexo(falha.message || 'Não foi possível abrir o anexo.');
+    } finally {
+      setAbrindoAnexo(null);
+    }
+  }
   async function confirmar(item) {
     if (travaConfirmacao.current) return;
     travaConfirmacao.current = true;
@@ -160,21 +182,24 @@ export default function FluxoFinanceiro() {
     }
   }
   async function carregarOpcoesEdicaoPara(tipoLancamento) {
+    const pedido = pedidoDetalhe.current;
     setCarregandoOpcoesEdicao(true);
-    setErroEdicao('');
+    setErroOpcoesEdicao('');
     try {
       const tipoApi = tipoLancamento === 'Receitas' ? 'Receita' : 'Despesa';
       const resposta = await apiAutenticada(`/financeiro/opcoes?tipo=${encodeURIComponent(tipoApi)}`);
-      setOpcoesEdicao(resposta);
+      if (pedido === pedidoDetalhe.current) setOpcoesEdicao(resposta);
     } catch (falha) {
-      setErroEdicao(falha.message || 'Não foi possível carregar opções de edição.');
+      if (pedido === pedidoDetalhe.current) setErroOpcoesEdicao(falha.message || 'Não foi possível carregar opções de edição.');
     } finally {
-      setCarregandoOpcoesEdicao(false);
+      if (pedido === pedidoDetalhe.current) setCarregandoOpcoesEdicao(false);
     }
   }
   async function abrirDetalhes(item) {
-    setDetalhe(item); setEditando(false); setErroEdicao(''); setConfirmacaoExclusao(false);
-    setEdicao({ descricao: item.descricao, valor: Number(item.valor).toFixed(2).replace('.', ','), data: formatarEntradaData(item.data), status: item.status, observacao: item.observacao || '', categoriaId: item.categoriaId, tipoContaId: item.tipoContaId, recorrente: Boolean(item.recorrente) });
+    pedidoDetalhe.current += 1;
+    setDestinoDescarte(null); setMensagemEdicao(''); setOpcoesEdicao({ categorias: [], tiposConta: [] }); setMetasEdicao([]);
+    setErroAnexo(''); setDetalhe(item); setEditando(false); setErroEdicao(''); setConfirmacaoExclusao(false);
+    setEdicao(rascunhoLancamento(item));
     setEnviarParaMetaEdicao(Boolean(item.metaId));
     setMetaIdEdicao(item.metaId || '');
     setArquivoEdicao(null);
@@ -185,17 +210,34 @@ export default function FluxoFinanceiro() {
       item.metaId ? carregarMetasEdicao(item.metaId) : Promise.resolve(),
     ]);
   }
-  function fecharDetalhes() { if (salvandoEdicao || excluindoLancamento) return; setDetalhe(null); setEditando(false); setErroEdicao(''); setConfirmacaoExclusao(false); }
+  const temAlteracoes = Boolean(detalhe && edicao && (
+    JSON.stringify(edicao) !== JSON.stringify(rascunhoLancamento(detalhe)) || arquivoEdicao ||
+    enviarParaMetaEdicao !== Boolean(detalhe.metaId) || String(metaIdEdicao) !== String(detalhe.metaId || '')
+  ));
+  function sairDaEdicao(destino) {
+    setDestinoDescarte(null); setEditando(false); setErroEdicao(''); setErroArquivoEdicao(''); setArquivoEdicao(null);
+    setConfirmacaoExclusao(false);
+    if (destino === 'fechar') { pedidoDetalhe.current += 1; setDetalhe(null); }
+    else if (detalhe) { setEdicao(rascunhoLancamento(detalhe)); setEnviarParaMetaEdicao(Boolean(detalhe.metaId)); setMetaIdEdicao(detalhe.metaId || ''); }
+  }
+  function solicitarSaida(destino) {
+    if (travaEdicao.current || salvandoEdicao || excluindoLancamento) return;
+    if (editando && temAlteracoes) { setDestinoDescarte(destino); return; }
+    sairDaEdicao(destino);
+  }
+  function fecharDetalhes() { solicitarSaida('fechar'); }
+  function iniciarEdicao() { setMensagemEdicao(''); setEditando(true); setConfirmacaoExclusao(false); rolagemDetalhe.current?.scrollTo({ y: 0, animated: false }); }
   async function carregarMetasEdicao(metaAtual = metaIdEdicao) {
+    const pedido = pedidoDetalhe.current;
     setCarregandoMetasEdicao(true);
     setErroMetasEdicao('');
     try {
       const resposta = await apiAutenticada('/metas');
-      setMetasEdicao((resposta.metas || []).filter(meta => meta.status === 'em_andamento' || String(meta.id) === String(metaAtual)));
+      if (pedido === pedidoDetalhe.current) setMetasEdicao((resposta.metas || []).filter(meta => meta.status === 'em_andamento' || String(meta.id) === String(metaAtual)));
     } catch (falha) {
-      setErroMetasEdicao(falha.message || 'Não foi possível carregar as metas.');
+      if (pedido === pedidoDetalhe.current) setErroMetasEdicao(falha.message || 'Não foi possível carregar as metas.');
     } finally {
-      setCarregandoMetasEdicao(false);
+      if (pedido === pedidoDetalhe.current) setCarregandoMetasEdicao(false);
     }
   }
   async function alterarEnvioParaMetaEdicao(ativo) {
@@ -232,22 +274,27 @@ export default function FluxoFinanceiro() {
     return formulario;
   }
   async function salvarEdicao() {
-    if (!detalhe || !edicao || salvandoEdicao) return;
+    if (!detalhe || !edicao || salvandoEdicao || travaEdicao.current || !temAlteracoes) return;
+    if (carregandoOpcoesEdicao || erroOpcoesEdicao || !edicao.categoriaId || !edicao.tipoContaId) return setErroEdicao('Carregue e selecione a categoria e o tipo de conta antes de salvar.');
     const dataIso = dataParaIso(edicao.data); const valor = moedaParaNumero(edicao.valor);
-    if (!edicao.descricao.trim()) return setErroEdicao('Informe uma descrição.');
-    if (!Number.isFinite(valor) || valor <= 0) return setErroEdicao('Informe um valor válido.');
+    if (edicao.descricao.trim().length < 2 || edicao.descricao.trim().length > 255) return setErroEdicao('A descrição deve ter entre 2 e 255 caracteres.');
+    if (!Number.isFinite(valor) || valor <= 0 || valor > 9999999999.99) return setErroEdicao('Informe um valor válido de até R$ 9.999.999.999,99.');
     if (!dataIso) return setErroEdicao('Informe uma data válida no formato DD/MM/AAAA.');
     if (enviarParaMetaEdicao && detalhe.tipo !== 'Receitas') return setErroEdicao('Somente receitas podem ser enviadas para uma meta.');
     if (enviarParaMetaEdicao && !metaIdEdicao) return setErroEdicao('Selecione uma meta para receber esta receita.');
     if (enviarParaMetaEdicao && edicao.status !== 'Confirmada') return setErroEdicao('A receita precisa estar confirmada para ser enviada para uma meta.');
     if (enviarParaMetaEdicao && dataIso > hoje()) return setErroEdicao('Receitas futuras não podem ser enviadas para uma meta.');
+    travaEdicao.current = true;
     setSalvandoEdicao(true); setErroEdicao('');
     try {
-      await apiAutenticada(`/financeiro/transacoes/${detalhe.id}`, { method: 'PUT', body: prepararAtualizacaoEdicao({ ...edicao, valor, data: dataIso, recorrente: Boolean(edicao.recorrente), metaId: enviarParaMetaEdicao ? metaIdEdicao : '' }) });
-      setTransacoes(itens => itens.map(item => item.id === detalhe.id ? { ...item, descricao: edicao.descricao.trim(), valor, data: dataIso, status: edicao.status, observacao: edicao.observacao.trim(), categoria: opcoesEdicao.categorias.find(opcao => String(opcao.id) === String(edicao.categoriaId))?.nome || item.categoria, tipoConta: opcoesEdicao.tiposConta.find(opcao => String(opcao.id) === String(edicao.tipoContaId))?.nome || item.tipoConta, podeConfirmar: edicao.status === 'Pendente' } : item));
+      const resposta = await apiAutenticada(`/financeiro/transacoes/${detalhe.id}`, { method: 'PUT', body: prepararAtualizacaoEdicao({ ...edicao, valor, data: dataIso, recorrente: Boolean(edicao.recorrente), metaId: enviarParaMetaEdicao ? metaIdEdicao : '' }) });
+      const tipoConta = opcoesEdicao.tiposConta.find(opcao => String(opcao.id) === String(edicao.tipoContaId))?.nome || detalhe.tipoConta;
+      const atualizado = { ...detalhe, ...edicao, descricao: edicao.descricao.trim(), valor, data: dataIso, futura: dataIso > hoje(), observacao: edicao.observacao.trim(), categoria: opcoesEdicao.categorias.find(opcao => String(opcao.id) === String(edicao.categoriaId))?.nome || detalhe.categoria, tipoConta, conta: String(edicao.tipoContaId) === String(detalhe.tipoContaId) ? detalhe.conta : tipoConta, metaId: enviarParaMetaEdicao ? metaIdEdicao : '', podeConfirmar: edicao.status === 'Pendente', anexos: [...(detalhe.anexos || []), ...(resposta.anexo ? [{ ...resposta.anexo, id: String(resposta.anexo.id), url: `/financeiro/anexos/${resposta.anexo.id}` }] : [])] };
+      setTransacoes(itens => itens.map(item => item.id === detalhe.id ? atualizado : item));
       setRevisao(valorAnterior => valorAnterior + 1);
-      setDetalhe(null); setEditando(false);
-    } catch (falha) { setErroEdicao(falha.message || 'Não foi possível atualizar o lançamento.'); } finally { setSalvandoEdicao(false); }
+      setDetalhe(atualizado); setEdicao(rascunhoLancamento(atualizado)); setArquivoEdicao(null); setEditando(false); setMensagemEdicao('Alterações salvas com sucesso.');
+      rolagemDetalhe.current?.scrollTo({ y: 0, animated: false });
+    } catch (falha) { setErroEdicao(falha.message || 'Não foi possível atualizar o lançamento.'); } finally { travaEdicao.current = false; setSalvandoEdicao(false); }
   }
   async function excluirLancamento() {
     if (!detalhe || excluindoLancamento) return;
@@ -286,7 +333,7 @@ export default function FluxoFinanceiro() {
     setCategoriaId: categoriaId => setEdicao(atual => ({ ...atual, categoriaId })),
     setTipoContaId: tipoContaId => setEdicao(atual => ({ ...atual, tipoContaId })),
     carregando: carregandoOpcoesEdicao,
-    erroOpcoes: erroEdicao,
+    erroOpcoes: erroOpcoesEdicao,
     carregar: () => carregarOpcoesEdicaoPara(detalhe?.tipo),
     criarCategoria: criarCategoriaEdicao,
   };
@@ -587,6 +634,8 @@ export default function FluxoFinanceiro() {
               ))}
             </View>
 
+            {erroPeriodo ? <Text accessibilityRole="alert" style={estilosCompartilhados.erroTexto}>{erroPeriodo}</Text> : null}
+
             <Text style={{ color: cores.textoPrincipal, fontSize: 16, fontWeight: '700', marginTop: 18 }}>
               Conta
             </Text>
@@ -844,6 +893,7 @@ export default function FluxoFinanceiro() {
                 {!!detalhe.anexos?.length && <Text style={{ color: cores.textoSecundario, marginTop: 4 }}>Anexos: {detalhe.anexos.map(anexo => anexo.nome).join(', ')}</Text>}
               </View>
             </>}
+            {erroAnexo ? <Text accessibilityRole="alert" style={estilosCompartilhados.erroTexto}>{erroAnexo}</Text> : null}
             {erroEdicao ? <Text accessibilityRole="alert" style={estilosCompartilhados.erroTexto}>{erroEdicao}</Text> : null}
           </ScrollView> : null}
 
@@ -876,7 +926,7 @@ export default function FluxoFinanceiro() {
           </View> : null}
 
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingTop: 12, borderTopWidth: 1, borderTopColor: cores.borda }}>
-            <TouchableOpacity accessibilityRole="button" onPress={fecharDetalhes} disabled={salvandoEdicao || excluindoLancamento || cancelandoLancamento} style={{ minHeight: 50, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: cores.borda }}>
+            <TouchableOpacity accessibilityRole="button" onPress={fecharDetalhes} disabled={salvandoEdicao || excluindoLancamento} style={{ minHeight: 50, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: cores.borda }}>
               <Text style={{ color: cores.textoPrincipal, fontWeight: '700', fontSize: 16 }}>Fechar</Text>
             </TouchableOpacity>
             {editando ? <TouchableOpacity accessibilityRole="button" onPress={salvarEdicao} disabled={salvandoEdicao} style={{ minHeight: 50, justifyContent: 'center', paddingVertical: 12, paddingHorizontal: 16, borderRadius: 14, backgroundColor: cores.primaria }}>
@@ -912,18 +962,6 @@ function capitalizarPrimeiraLetra(texto) {
   return valor.charAt(0).toLocaleUpperCase('pt-BR') + valor.slice(1);
 }
 
-async function visualizarAnexo(anexo) {
-  if (!anexo || abrindoAnexo) return;
-  setAbrindoAnexo(anexo.id);
-  setErroAnexo('');
-  try {
-    await abrirAnexo(anexo);
-  } catch (falha) {
-    setErroAnexo(falha.message || 'Não foi possível abrir o anexo.');
-  } finally {
-    setAbrindoAnexo(null);
-  }
-}
 
 function situacaoExibida(item, dataHoje) {
   if (item.status === 'Confirmada') return item.tipo === 'Receitas' ? 'Recebida' : 'Paga';

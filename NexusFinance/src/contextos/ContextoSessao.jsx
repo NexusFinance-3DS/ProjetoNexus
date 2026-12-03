@@ -13,12 +13,9 @@ export function ProvedorSessao({
   const [carregando, setCarregando] = useState(true);
   useEffect(() => {
     async function restaurarSessao() {
-      const tokenSalvo = await obterToken();
-      if (!tokenSalvo) {
-        setCarregando(false);
-        return;
-      }
       try {
+        const tokenSalvo = await obterToken();
+        if (!tokenSalvo) return;
         const resposta = await requisicaoApi('/auth/sessao', {
           headers: {
             Authorization: `Bearer ${tokenSalvo}`
@@ -26,8 +23,8 @@ export function ProvedorSessao({
         });
         setToken(tokenSalvo);
         setUsuario(resposta.usuario);
-      } catch {
-        await removerToken();
+      } catch (falha) {
+        if ([401, 403, 404].includes(falha.status)) await removerToken().catch(() => undefined);
       } finally {
         setCarregando(false);
       }

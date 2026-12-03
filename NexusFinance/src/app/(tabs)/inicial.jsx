@@ -1,15 +1,13 @@
 import AvatarPerfil from '../../componentes/AvatarPerfil';
-import VisaoFinanceira from "../../componentes/VisaoFinanceira";
 import { TelaAnimada } from "../../componentes/TelaAnimada";
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, View, Text, Pressable, ScrollView, useWindowDimensions } from 'react-native';
+import { ActivityIndicator, View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import Animated, { FadeInDown, FadeInUp, useSharedValue, useAnimatedStyle, withSpring } from 'react-native-reanimated';
 import { useEstilosApp } from "../../style/style";
 import BarraNavegacao from "../../componentes/BarraNavegacao";
-import CartaoPainel from "../../componentes/CartaoPainel";
 import { apiAutenticada, formatarReais } from "../../servicos/financeiro";
 import { useResumoFinanceiro } from "../../ganchos/useResumoFinanceiro";
 import { useSessao } from "../../contextos/ContextoSessao";
@@ -19,7 +17,6 @@ import { useSessao } from "../../contextos/ContextoSessao";
 
 // obterSaudacao usa o horário local para escolher Bom dia, Boa tarde ou Boa noite.
 // CartaoResumo encapsula ícone, título, valor, comparação e animação de pressão.
-// compacto adapta espaços e tamanhos em telas estreitas ou com fonte ampliada.
 // useFocusEffect recarrega metas toda vez que o usuário volta à tela.
 
 function obterSaudacao() {
@@ -84,8 +81,6 @@ export default function Inicial() {
     gradientes,
     estilosCompartilhados
   } = useEstilosApp();
-  const { width: largura, fontScale: escalaFonte } = useWindowDimensions();
-  const compacto = largura < 380 || escalaFonte > 1.3;
   const [saldoVisivel, setSaldoVisivel] = useState(true);
   const [metas, setMetas] = useState([]);
   const [erroMetas, setErroMetas] = useState('');
@@ -120,6 +115,13 @@ export default function Inicial() {
   const totais = dados.atual || { totalReceitas: 0, totalDespesas: 0, saldo: 0 };
   const renda = totais.totalReceitas || 0;
   const despesa = totais.totalDespesas || 0;
+  const taxaEconomia = Number(renda) > 0 ? Number(totais.saldo) / Number(renda) * 100 : null;
+  const variacaoDespesas = dados.variacaoDespesas?.percentual;
+  const temComparacaoDespesas = typeof variacaoDespesas === 'number' && Number.isFinite(variacaoDespesas);
+  const maiorCategoria = (dados.categorias || []).filter(item => Number(item.valor) > 0)
+    .reduce((maior, item) => !maior || Number(item.valor) > Number(maior.valor) ? item : maior, null);
+  const participacaoCategoria = maiorCategoria && Number(despesa) > 0 ? Number(maiorCategoria.valor) / Number(despesa) * 100 : 0;
+  const formatarPercentual = valor => `${valor.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
 
   const metasProximas = metas
     .map(meta => ({
@@ -130,9 +132,6 @@ export default function Inicial() {
     .sort((a, b) => b.progresso - a.progresso)
     .slice(0, 3);
 
-  const previsao = dados.previsao || { totalReceitas: 0, totalDespesas: 0, saldo: 0 };
-  const categoriaPrincipal = dados.categorias?.[0];
-  const percentualCategoria = categoriaPrincipal && despesa > 0 ? Number(categoriaPrincipal.valor) / despesa * 100 : 0;
 
   return (
     <TelaAnimada style={estilos.recipiente}>
@@ -326,10 +325,85 @@ export default function Inicial() {
                   ) : null}
                 </CartaoPainel>
               </Animated.View>
+              <Animated.View entering={FadeInDown.delay(240).duration(400)} style={{ marginTop: 16 }}>
+                <View style={[estilosCartaoPainel.card, { borderColor: cores.borda, backgroundColor: cores.superficie }]}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 12, backgroundColor: cores.primariaSuave, alignItems: 'center', justifyContent: 'center' }}>
+                      <Icon name="insights" size={20} color={cores.primaria} />
+                    </View>
+                    <Text accessibilityRole="header" style={{ flex: 1, color: cores.textoPrincipal, fontSize: 18, lineHeight: 24, fontWeight: '800' }}>Seu mês em resumo</Text>
+                  </View>
 
-              <View style={[{ marginTop: 16 }, compacto && { marginTop: 12 }]}> 
-                <VisaoFinanceira dados={dados} />
-              </View>
+                  {[
+                    { titulo: 'Resultado do mês', descricao: 'Receitas menos despesas realizadas', valor: totais.saldo, destacar: true },
+                    { titulo: 'Saldo previsto', descricao: 'No fim do mês, com os lançamentos previstos', valor: dados.saldoPrevisto, destacar: false },
+                  ].map(item => (
+                    <View key={item.titulo} style={{ paddingVertical: 12 }}>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                        <Text style={{ color: cores.textoPrincipal, fontSize: 14, fontWeight: '600' }}>{item.titulo}</Text>
+                        <Text style={{ color: !saldoVisivel || Number(item.valor) === 0 ? cores.textoPrincipal : Number(item.valor) < 0 ? cores.perigo : item.destacar ? cores.sucesso : cores.textoLink, fontSize: 20, fontWeight: '800', flexShrink: 1 }}>
+                          {valorFormatado(item.valor)}
+                        </Text>
+                      </View>
+                      <Text style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 18, marginTop: 4 }}>{item.descricao}</Text>
+                    </View>
+                  ))}
+
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4, marginBottom: 14 }}>
+                    <View style={{ flexGrow: 1, flexBasis: 135, minWidth: 0, padding: 12, borderRadius: 14, backgroundColor: cores.superficieElevada }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Icon name="savings" size={17} color={cores.textoLink} />
+                        <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 12, fontWeight: '600' }}>Taxa de economia</Text>
+                      </View>
+                      <Text style={{ color: !saldoVisivel || taxaEconomia === null || taxaEconomia === 0 ? cores.textoPrincipal : taxaEconomia < 0 ? cores.perigo : cores.sucesso, fontSize: 22, fontWeight: '800', marginTop: 8 }}>
+                        {!saldoVisivel ? '••••' : taxaEconomia === null ? '—' : formatarPercentual(taxaEconomia)}
+                      </Text>
+                      <Text style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, marginTop: 4 }}>
+                        {!saldoVisivel ? 'Receita restante após as despesas' : taxaEconomia === null ? 'Sem receitas para calcular' : taxaEconomia < 0 ? 'As despesas superaram as receitas' : 'Da receita restou após as despesas'}
+                      </Text>
+                    </View>
+                    <View style={{ flexGrow: 1, flexBasis: 135, minWidth: 0, padding: 12, borderRadius: 14, backgroundColor: cores.superficieElevada }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Icon name="compare-arrows" size={17} color={cores.textoLink} />
+                        <Text style={{ flex: 1, color: cores.textoSecundario, fontSize: 12, fontWeight: '600' }}>Variação dos gastos</Text>
+                      </View>
+                      <Text style={{ color: !saldoVisivel || !temComparacaoDespesas || variacaoDespesas === 0 ? cores.textoPrincipal : variacaoDespesas > 0 ? cores.perigo : cores.sucesso, fontSize: 22, fontWeight: '800', marginTop: 8 }}>
+                        {!saldoVisivel ? '••••' : !temComparacaoDespesas ? '—' : `${variacaoDespesas > 0 ? '+' : ''}${formatarPercentual(variacaoDespesas)}`}
+                      </Text>
+                      <Text style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, marginTop: 4 }}>
+                        {!saldoVisivel || temComparacaoDespesas ? 'Vs. mesmo período do mês anterior' : 'Sem base no mês anterior'}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={{ paddingVertical: 12, borderTopWidth: 1, borderTopColor: cores.divisor }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                      <Icon name="pie-chart-outline" size={17} color={cores.textoLink} />
+                      <Text style={{ color: cores.textoSecundario, fontSize: 12, fontWeight: '600' }}>Maior gasto por categoria</Text>
+                    </View>
+                    {!saldoVisivel ? <Text style={{ color: cores.textoPrincipal, fontSize: 16 }}>••••••</Text> : maiorCategoria ? <>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8 }}>
+                        <Text style={{ color: cores.textoPrincipal, fontSize: 14, fontWeight: '700', flexShrink: 1 }}>{maiorCategoria.nome}</Text>
+                        <Text style={{ color: cores.textoPrincipal, fontSize: 15, fontWeight: '800' }}>{valorFormatado(maiorCategoria.valor)}</Text>
+                      </View>
+                      <View style={{ height: 5, borderRadius: 4, overflow: 'hidden', backgroundColor: cores.superficieElevada, marginTop: 10 }}>
+                        <View style={{ height: '100%', width: `${Math.min(100, Math.max(0, participacaoCategoria))}%`, backgroundColor: cores.primaria, borderRadius: 4 }} />
+                      </View>
+                      <Text style={{ color: cores.textoSecundario, fontSize: 11, lineHeight: 16, marginTop: 5 }}>{formatarPercentual(participacaoCategoria)} das despesas realizadas no mês</Text>
+                    </> : <Text style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 18 }}>Nenhuma despesa realizada neste mês.</Text>}
+                  </View>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ver painel financeiro completo"
+                    onPress={() => router.push('/painel')}
+                    style={{ minHeight: 48, marginTop: 4, paddingTop: 10, borderTopWidth: 1, borderTopColor: cores.divisor, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}
+                  >
+                    <Text style={{ color: cores.textoLink, fontSize: 13, fontWeight: '700', flex: 1 }}>Ver painel completo</Text>
+                    <Icon name="arrow-forward" size={18} color={cores.textoLink} />
+                  </Pressable>
+                </View>
+              </Animated.View>
             </>
           ) : null}
         </View>
@@ -338,4 +412,28 @@ export default function Inicial() {
       <BarraNavegacao />
     </TelaAnimada>
   );
+}
+
+
+// Estrutura visual local dos cartões que permanecem no início da página.
+
+const estilosCartaoPainel = StyleSheet.create({
+  card: {
+    width: '100%',
+    maxWidth: '100%',
+    padding: 18,
+    borderRadius: 20,
+    borderWidth: 1,
+  },
+});
+
+/** Container visual usado nos cards do painel financeiro.
+ * Centraliza borda, sombra, espaçamento e fundo, permitindo que os filhos definam o conteúdo.
+ */
+function CartaoPainel({ children, style, ...props }) {
+  const { cores } = useEstilosApp();
+
+  // props permite repassar accessibilityLabel, testID e outras propriedades nativas ao View.
+  // style é aplicado por último para permitir ajustes locais.
+  return <View {...props} style={[estilosCartaoPainel.card, { borderColor: cores.borda, backgroundColor: cores.superficie }, style]}>{children}</View>;
 }

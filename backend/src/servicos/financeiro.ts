@@ -47,7 +47,8 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
   // Metas são objetivos internos de planejamento e seus depósitos não são
   // despesas nem retiram dinheiro da conta. Por isso não entram no cálculo do saldo.
   const [[linhaDespesasPeriodoAnterior]] = await conexao.query<RowDataPacket[]>(`SELECT
-      COALESCE(SUM(t.valor), 0) AS total
+      COALESCE(SUM(CASE WHEN t.data_transacao < DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN t.valor ELSE 0 END), 0) AS total,
+      COALESCE(SUM(CASE WHEN t.data_transacao >= DATE_FORMAT(CURDATE(), '%Y-%m-01') THEN t.valor ELSE 0 END), 0) AS atual
     FROM transacoes t
     JOIN tipos_transacao tt USING (id_tipo_transacao)
     JOIN status_transacao st USING (id_status_transacao)
@@ -55,7 +56,8 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
       AND tt.nome = 'Despesa'
       AND st.nome = 'Confirmada'
       AND t.data_transacao >= DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 1 MONTH), '%Y-%m-01')
-      AND t.data_transacao <= DATE_SUB(CURDATE(), INTERVAL 1 MONTH)`, [idUsuario]);
+      AND (t.data_transacao <= DATE_SUB(CURDATE(), INTERVAL 1 MONTH)
+        OR (t.data_transacao >= DATE_FORMAT(CURDATE(), '%Y-%m-01') AND t.data_transacao <= CURDATE()))`, [idUsuario]);
   const periodos = periodosMensais(hoje);
   const periodoAtual = periodos[11];
   const [categoriasBase] = await conexao.query<RowDataPacket[]>(`SELECT c.nome
@@ -151,7 +153,8 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
     anterior = totais(10);
   const diferenca = diferencaMonetaria(atual.saldo, anterior.saldo);
   const despesasPeriodoAnterior = centavos(linhaDespesasPeriodoAnterior.total) / 100;
-  const diferencaDespesas = diferencaMonetaria(atual.totalDespesas, despesasPeriodoAnterior);
+  const despesasPeriodoAtual = centavos(linhaDespesasPeriodoAnterior.atual) / 100;
+  const diferencaDespesas = diferencaMonetaria(despesasPeriodoAtual, despesasPeriodoAnterior);
   // O disponível representa o saldo real das contas. Contribuições às metas
   // continuam sendo recursos já existentes e não são despesas nem reservas que reduzem esse saldo.
   const saldoTotal = (centavos(linha.inicial) + centavos(linha.realizado)) / 100;
@@ -171,7 +174,7 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
       percentual: anterior.saldo === 0 ? null : diferenca / Math.abs(anterior.saldo) * 100
     },
     variacaoDespesas: {
-      atual: atual.totalDespesas,
+      atual: despesasPeriodoAtual,
       anterior: despesasPeriodoAnterior,
       diferenca: diferencaDespesas,
       percentual: despesasPeriodoAnterior === 0 ? null : diferencaDespesas / despesasPeriodoAnterior * 100

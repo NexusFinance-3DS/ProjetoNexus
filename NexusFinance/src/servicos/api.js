@@ -33,7 +33,9 @@ export async function requisicaoApi(caminho, opcoes = {}) {
   if (!resposta.ok) {
     const mensagem = typeof dados.mensagem === 'string' ? dados.mensagem.trim() : '';
     if (resposta.status >= 500) throw new Error('O serviço está indisponível no momento. Tente novamente em alguns instantes.');
-    throw new Error(mensagem || 'Não foi possível concluir. Confira os dados e tente novamente.');
+    const erro = new Error(mensagem || 'Não foi possível concluir. Confira os dados e tente novamente.');
+    erro.status = resposta.status;
+    throw erro;
   }
   return dados;
 }
