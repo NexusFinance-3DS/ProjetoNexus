@@ -1,4 +1,4 @@
-import { resumoFinanceiro } from "../servicos/financeiro";
+import { resumoFinanceiro, progressoPeloSaldo } from "../servicos/financeiro";
 import { gerarRecorrencias } from "../servicos/recorrencias";
 import { atualizarTransacao, confirmarTransacao, criarTransacao, excluirTransacao, converterValorMonetario, dataTransacaoValida, identificadorPositivo } from "../servicos/transacoes";
 import { upload } from "../servicos/anexos";
@@ -70,18 +70,16 @@ rotasDados.get('/financeiro/resumo', async (requisicao: RequisicaoAutenticada, r
     const idUsuario = requisicao.userId!;
     await gerarRecorrencias(idUsuario);
     const resumo = await resumoFinanceiro(idUsuario);
-    const [metas] = await bancoDados.query<DataRow[]>(`SELECT m.id_meta AS id, m.nome, m.valor_objetivo AS objetivo,
-        COALESCE(SUM(CASE WHEN mm.tipo = 'deposito' THEN mm.valor ELSE -mm.valor END), 0) AS atual
-       FROM metas m LEFT JOIN movimentacoes_metas mm ON mm.id_meta = m.id_meta
-       WHERE m.id_usuario = ? AND m.status = 'em_andamento'
-       GROUP BY m.id_meta ORDER BY m.criada_em DESC LIMIT 1`, [idUsuario]);
+    const [metas] = await bancoDados.query<DataRow[]>(`SELECT id_meta AS id, nome, valor_objetivo AS objetivo
+       FROM metas WHERE id_usuario = ? AND status <> 'cancelada' AND valor_objetivo > ?
+       ORDER BY criada_em DESC LIMIT 1`, [idUsuario, Math.max(0, resumo.saldoTotal)]);
     resposta.json({
       ...resumo,
       meta: metas[0] ? {
         id: Number(metas[0].id),
         nome: String(metas[0].nome),
         objetivo: Number(metas[0].objetivo),
-        atual: Number(metas[0].atual)
+        ...progressoPeloSaldo(Number(metas[0].objetivo), resumo.saldoTotal)
       } : null
     });
   } catch (falha) {
@@ -180,17 +178,17 @@ rotasDados.patch('/financeiro/transacoes/:id/confirmar', async (requisicao: Requ
 });
 rotasDados.get('/metas', async (requisicao: RequisicaoAutenticada, resposta, proximo) => {
   try {
-    const [linhas] = await bancoDados.query<DataRow[]>(`SELECT m.id_meta AS id, m.nome, m.valor_objetivo AS objetivo, m.status,
-        COALESCE(SUM(CASE WHEN mm.tipo = 'deposito' THEN mm.valor ELSE -mm.valor END), 0) AS atual
-       FROM metas m LEFT JOIN movimentacoes_metas mm ON mm.id_meta = m.id_meta
-       WHERE m.id_usuario = ? GROUP BY m.id_meta ORDER BY m.criada_em DESC`, [requisicao.userId]);
+    await gerarRecorrencias(requisicao.userId!);
+    const resumo = await resumoFinanceiro(requisicao.userId!);
+    const [linhas] = await bancoDados.query<DataRow[]>(`SELECT id_meta AS id, nome, valor_objetivo AS objetivo, status
+       FROM metas WHERE id_usuario = ? ORDER BY criada_em DESC`, [requisicao.userId]);
     resposta.json({
+      saldoBase: resumo.saldoTotal,
       metas: linhas.map(linha => ({
         id: String(linha.id),
         nome: String(linha.nome),
         objetivo: Number(linha.objetivo),
-        atual: Number(linha.atual),
-        status: String(linha.status)
+        ...progressoPeloSaldo(Number(linha.objetivo), resumo.saldoTotal, String(linha.status))
       }))
     });
   } catch (falha) {
@@ -201,23 +199,16 @@ rotasDados.post('/metas', async (requisicao: RequisicaoAutenticada, resposta, pr
   try {
     const nome = typeof requisicao.body.nome === 'string' ? requisicao.body.nome.trim() : '';
     const alvo = converterValorMonetario(requisicao.body.objetivo);
-    const atual = converterValorMonetario(requisicao.body.atual ?? 0);
     if (nome.length < 2 || nome.length > 150) return resposta.status(400).json({
       mensagem: 'O nome da meta deve ter entre 2 e 150 caracteres.'
     });
     if (!Number.isFinite(alvo) || alvo <= 0 || alvo > 9999999999.99) return resposta.status(400).json({
       mensagem: 'Informe um objetivo válido.'
     });
-    if (!Number.isFinite(atual) || atual < 0 || atual > 9999999999.99) return resposta.status(400).json({
-      mensagem: 'Informe um valor atual válido.'
-    });
     const conexao = await bancoDados.getConnection();
     try {
       await conexao.beginTransaction();
-      const [resultado] = await conexao.execute<ResultSetHeader>('INSERT INTO metas (id_usuario, nome, valor_objetivo, data_inicio, status) VALUES (?, ?, ?, CURDATE(), ?)', [requisicao.userId!, nome, alvo, atual >= alvo ? 'concluida' : 'em_andamento']);
-      if (atual > 0) {
-        await conexao.execute("INSERT INTO movimentacoes_metas (id_meta, tipo, valor, data_movimentacao, descricao) VALUES (?, 'deposito', ?, CURDATE(), 'Valor inicial')", [resultado.insertId, atual]);
-      }
+      const [resultado] = await conexao.execute<ResultSetHeader>('INSERT INTO metas (id_usuario, nome, valor_objetivo, data_inicio, status) VALUES (?, ?, ?, CURDATE(), ?)', [requisicao.userId!, nome, alvo, 'em_andamento']);
       await conexao.commit();
       resposta.status(201).json({
         mensagem: 'Meta salva com sucesso.',
@@ -238,7 +229,6 @@ rotasDados.put('/metas/:id', async (requisicao: RequisicaoAutenticada, resposta,
     const id = identificadorPositivo(requisicao.params.id);
     const nome = typeof requisicao.body.nome === 'string' ? requisicao.body.nome.trim() : '';
     const alvo = converterValorMonetario(requisicao.body.objetivo);
-    const atual = converterValorMonetario(requisicao.body.atual ?? 0);
     if (!id) return resposta.status(400).json({
       mensagem: 'Meta inválida.'
     });
@@ -247,9 +237,6 @@ rotasDados.put('/metas/:id', async (requisicao: RequisicaoAutenticada, resposta,
     });
     if (!Number.isFinite(alvo) || alvo <= 0 || alvo > 9999999999.99) return resposta.status(400).json({
       mensagem: 'Informe um objetivo válido.'
-    });
-    if (!Number.isFinite(atual) || atual < 0 || atual > 9999999999.99) return resposta.status(400).json({
-      mensagem: 'Informe um valor atual válido.'
     });
     const conexao = await bancoDados.getConnection();
     try {
@@ -261,18 +248,10 @@ rotasDados.put('/metas/:id', async (requisicao: RequisicaoAutenticada, resposta,
           mensagem: 'Meta não encontrada.'
         });
       }
-      const [[linhaTotal]] = await conexao.query<RowDataPacket[]>(`SELECT COALESCE(SUM(CASE WHEN tipo = 'deposito' THEN valor ELSE -valor END), 0) AS atual
-         FROM movimentacoes_metas WHERE id_meta = ?`, [id]);
-      const atualAnterior = Number(linhaTotal?.atual || 0);
-      const diferenca = Math.round((atual - atualAnterior) * 100) / 100;
-      if (diferenca !== 0) {
-        await conexao.execute(`INSERT INTO movimentacoes_metas (id_meta, tipo, valor, data_movimentacao, descricao)
-           VALUES (?, ?, ?, CURDATE(), 'Ajuste manual da meta')`, [id, diferenca > 0 ? 'deposito' : 'retirada', Math.abs(diferenca)]);
-      }
-      await conexao.execute('UPDATE metas SET nome = ?, valor_objetivo = ?, status = ? WHERE id_meta = ? AND id_usuario = ?', [nome, alvo, atual >= alvo ? 'concluida' : 'em_andamento', id, requisicao.userId!]);
+      await conexao.execute('UPDATE metas SET nome = ?, valor_objetivo = ?, status = ? WHERE id_meta = ? AND id_usuario = ?', [nome, alvo, 'em_andamento', id, requisicao.userId!]);
       await conexao.commit();
       resposta.json({
-        mensagem: atual >= alvo ? 'Meta atualizada e concluída.' : 'Meta atualizada com sucesso.'
+        mensagem: 'Meta atualizada com sucesso.'
       });
     } catch (falha) {
       await conexao.rollback();

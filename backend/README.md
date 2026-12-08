@@ -60,8 +60,8 @@ O sistema registra solicitações de direitos do titular, mas isso não executa 
 ## Regras financeiras
 
 - `saldoTotal`: saldo inicial de todas as contas mais receitas menos despesas confirmadas com data até hoje, incluindo meses anteriores. Contas inativas preservam seu histórico no patrimônio total.
-- `saldoReservadoMetas`: saldo líquido das movimentações de todas as metas que não foram canceladas; valores inconsistentes negativos por meta são limitados a zero.
-- `saldoDisponivel`: saldo total menos valores reservados nas metas. Esse cálculo é feito no backend para que todas as telas apresentem o mesmo valor.
+- `saldoReservadoMetas`: zero; as metas acompanham o saldo automaticamente e não reservam dinheiro.
+- `saldoDisponivel`: igual ao saldo total das contas. As metas não descontam valores.
 - `atual` e `anterior`: receitas, despesas e resultado **realizados** de cada mês. O mês atual vai até hoje; a comparação usa o mês anterior completo. `saldo` nesses objetos é o resultado mensal, não o saldo disponível.
 - `previsao`: todos os lançamentos não cancelados do mês, realizados e a realizar. `saldoPrevisto`: saldo disponível (após metas reservadas) mais pendências (inclusive atrasadas) e lançamentos futuros até o fim do mês. Valores posteriores ao mês ficam fora dessa previsão.
 - Categorias e os seis meses de histórico consideram apenas confirmados até hoje; meses vazios têm zero. Resultado anterior zero retorna percentual `null`, exibido como “Sem base de comparação”.
@@ -76,3 +76,12 @@ O sistema registra solicitações de direitos do titular, mas isso não executa 
 `npm run build` verifica e compila o TypeScript.
 
 Se aparecer `ECONNREFUSED` na porta 3306, confirme que o MySQL está iniciado e que `DB_HOST`/`DB_PORT` correspondem ao serviço em execução.
+
+
+## Demonstração e metas automáticas
+
+Execute `npm run seed:demo` com o MySQL disponível. O comando cria um perfil separado (`demo@nexus.example`) com senha aleatória exibida uma única vez no terminal, seis meses de despesas e salário, 90 lançamentos e três metas. As datas acompanham o mês do banco; lançamentos futuros ficam pendentes. A carga não altera usuários existentes e não duplica o perfil ao ser repetida.
+
+As metas agora usam `min(objetivo, max(0, saldoTotal))` como progresso. O status retornado pela API é recalculado a cada consulta, inclusive para reabrir metas quando o saldo diminui. Todas comparam o mesmo saldo, sem reservas e sem somar os progressos. O campo manual `atual` não é mais usado na criação/edição. Vínculos antigos de receitas ficam apenas no histórico.
+
+`economiaDiaria` retorna o resultado confirmado do mês dividido pelo dia da data de referência do banco, com arredondamento para centavos. Não é previsão nem rendimento de investimento. O guia inicial é salvo por usuário e dispositivo e pode ser reaberto na tela inicial.

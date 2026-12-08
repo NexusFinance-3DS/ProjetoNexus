@@ -827,11 +827,11 @@ export default function FluxoFinanceiro() {
                 <View style={estilosReceita.listaItem}>
                   <View style={estilosReceita.iconeCaixa}><Icon name="flag" size={20} color={cores.textoPrincipal} /></View>
                   <View style={estilosCompartilhados.flexivel}>
-                    <Text style={estilosReceita.listaItemTexto}>Enviar para uma meta</Text>
-                    <Text style={estilosReceita.listaItemSecundario}>Destinar esta receita para uma meta</Text>
+                    <Text style={estilosReceita.listaItemTexto}>Vincular a um objetivo</Text>
+                    <Text style={estilosReceita.listaItemSecundario}>Vínculo de histórico. Todas as metas acompanham o saldo total.</Text>
                   </View>
                   <Switch
-                    accessibilityLabel="Enviar para uma meta"
+                    accessibilityLabel="Vincular a um objetivo"
                     value={enviarParaMetaEdicao}
                     onValueChange={alterarEnvioParaMetaEdicao}
                     disabled={salvandoEdicao || edicao.status !== 'Confirmada' || Boolean(dataParaIso(edicao.data) && dataParaIso(edicao.data) > hoje())}
@@ -899,7 +899,7 @@ export default function FluxoFinanceiro() {
 
           {confirmacaoExclusao && detalhe && !editando ? <View style={{ marginTop: 4, marginBottom: 12, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: cores.borda, backgroundColor: cores.superficieElevada }}>
             <Text style={{ color: cores.textoPrincipal, fontSize: 14, fontWeight: '600' }}>Excluir lançamento?</Text>
-            <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 19, marginTop: 4 }}>Ele será removido permanentemente, incluindo qualquer valor destinado a uma meta.</Text>
+            <Text style={{ color: cores.textoSecundario, fontSize: 13, lineHeight: 19, marginTop: 4 }}>Ele será removido permanentemente. O saldo e o progresso das metas serão recalculados.</Text>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 10, marginTop: 12 }}>
               <TouchableOpacity accessibilityRole="button" onPress={() => setConfirmacaoExclusao(false)} disabled={excluindoLancamento} style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 16, borderRadius: 10, backgroundColor: cores.primaria }}>
                 <Text style={{ color: cores.sobrePrimaria, fontWeight: '700' }}>Cancelar</Text>

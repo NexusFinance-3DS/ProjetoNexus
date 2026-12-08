@@ -37,6 +37,24 @@ test('API e MySQL: parcelas, metas, filtros de valor, resumo e recorrências', a
     assert.equal(metas[0].atual, 0);
     assert.equal(metas[0].status, 'em_andamento');
 
+    // Qualquer lançamento confirmado altera todas as metas, sem aporte manual.
+    const segunda = await req('/metas', 'POST', { nome: 'Segundo objetivo', objetivo: 400, atual: 9999 }, 201);
+    const salario = await req('/financeiro/transacoes', 'POST', { ...receita, valor: 250 }, 201);
+    const localizar = async id => (await req('/metas')).metas.find(m => m.id === String(id));
+    assert.equal((await localizar(meta.id)).atual, 100);
+    assert.equal((await localizar(segunda.id)).atual, 250);
+    const gasto = await req('/financeiro/transacoes', 'POST', { tipo: 'Despesa', descricao: 'Mercado teste', categoria: 'Alimentação teste', valor: 175, data: hoje, status: 'Confirmada' }, 201);
+    assert.equal((await localizar(meta.id)).atual, 75);
+    assert.equal((await localizar(meta.id)).status, 'em_andamento');
+    assert.equal((await localizar(segunda.id)).atual, 75);
+    await req(`/metas/${segunda.id}`, 'PUT', { nome: 'Objetivo atualizado', objetivo: 50, atual: 0 });
+    assert.equal((await localizar(segunda.id)).atual, 50);
+    assert.equal((await localizar(segunda.id)).status, 'concluida');
+    await req(`/metas/${segunda.id}`, 'DELETE');
+    assert.equal((await req('/financeiro/resumo')).saldoTotal, 75);
+    await req(`/financeiro/transacoes/${gasto.id}`, 'DELETE');
+    await req(`/financeiro/transacoes/${salario.id}`, 'DELETE');
+
     await req('/financeiro/transacoes', 'POST', { ...receita, parcelas: 3, data: '2024-01-31' }, 201);
     let transacoes = (await req('/financeiro/transacoes')).transacoes.sort((a,b) => a.parcelaAtual-b.parcelaAtual);
     assert.deepEqual(transacoes.map(t => t.valor), [33.34, 33.33, 33.33]);
@@ -55,15 +73,15 @@ test('API e MySQL: parcelas, metas, filtros de valor, resumo e recorrências', a
     assert.equal(resumo.saldoTotal, 33.34);
     assert.equal(resumo.historico.length, 12);
 
-    // Edição deve atualizar o depósito e reabrir a meta quando o objetivo não é atingido.
+    // O progresso inclui também o saldo de receitas não vinculadas à meta.
     const vinculada = await req('/financeiro/transacoes', 'POST', { ...receita, metaId: meta.id }, 201);
     const item = (await req('/financeiro/transacoes')).transacoes.find(t => t.id === String(vinculada.id));
     const edicao = { descricao: 'Receita editada', valor: '50,00', data: hoje, categoriaId: item.categoriaId, tipoContaId: item.tipoContaId, status: 'Confirmada', metaId: meta.id, recorrente: false };
     await req(`/financeiro/transacoes/${vinculada.id}`, 'PUT', edicao);
-    assert.equal((await req('/metas')).metas[0].atual, 50);
+    assert.equal((await req('/metas')).metas[0].atual, 83.34);
     assert.equal((await req('/metas')).metas[0].status, 'em_andamento');
     await req(`/financeiro/transacoes/${vinculada.id}`, 'PUT', { ...edicao, metaId: '', status: 'Pendente' });
-    assert.equal((await req('/metas')).metas[0].atual, 0);
+    assert.equal((await req('/metas')).metas[0].atual, 33.34);
     await req(`/financeiro/transacoes/${vinculada.id}`, 'DELETE');
 
     const [[inicio]] = await bancoDados.query("SELECT DATE_FORMAT(DATE_SUB(CURDATE(), INTERVAL 2 MONTH), '%Y-%m-01') AS data");

@@ -1,3 +1,4 @@
+import GuiaPrimeiraViagem from '../../componentes/GuiaPrimeiraViagem';
 import AvatarPerfil from '../../componentes/AvatarPerfil';
 import { TelaAnimada } from "../../componentes/TelaAnimada";
 import React, { useCallback, useState } from 'react';
@@ -192,6 +193,7 @@ export default function Inicial() {
         </View>
 
         <View style={estilos.conteudo}>
+          <GuiaPrimeiraViagem usuarioId={usuario?.id} />
           {carregando ? <ActivityIndicator accessibilityLabel="Carregando resumo financeiro" color={cores.primaria} /> : null}
 
           {erro ? (
@@ -205,6 +207,16 @@ export default function Inicial() {
 
           {!carregando && !erro ? (
             <>
+              <View style={{ padding: 22, borderRadius: 24, backgroundColor: cores.sucessoSuave, borderWidth: 1, borderColor: cores.sucesso, marginBottom: 24 }}>
+                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                  <Icon name="savings" size={28} color={cores.sucesso} />
+                  <Text accessibilityRole="header" style={{ color: cores.textoPrincipal, fontSize: 20, fontWeight: '800' }}>Economia por dia</Text>
+                </View>
+                <Text style={{ color: Number(dados.economiaDiaria?.valor) < 0 ? cores.perigo : cores.sucesso, fontSize: 38, fontWeight: '800', marginTop: 14 }}>{valorFormatado(dados.economiaDiaria?.valor || 0)}</Text>
+                <Text style={{ color: cores.textoPrincipal, fontSize: 14, marginTop: 6, fontWeight: '600' }}>Média diária neste mês</Text>
+                <Text style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 19, marginTop: 8 }}>Receitas menos despesas confirmadas do mês, divididas pelos {dados.economiaDiaria?.dias || 1} dias decorridos. Não é uma previsão.</Text>
+                {saldoVisivel && Number(dados.economiaDiaria?.valor) < 0 ? <Text style={{ color: cores.perigo, marginTop: 8 }}>Suas despesas superaram as receitas neste mês.</Text> : null}
+              </View>
               <Text style={estilos.titulo}>Visão Rápida</Text>
               <Text style={estilosCompartilhados.suaveLegenda}>Realizado no mês até hoje</Text>
 
@@ -260,7 +272,7 @@ export default function Inicial() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 16 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: cores.textoPrincipal, fontSize: 18, lineHeight: 24, fontWeight: '800' }}>Próximas conquistas</Text>
-                      <Text style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 18, marginTop: 3 }}>Suas 3 metas com maior progresso</Text>
+                      <Text style={{ color: cores.textoSecundario, fontSize: 12, lineHeight: 18, marginTop: 3 }}>Progresso automático pelo saldo atual</Text>
                     </View>
 
                     <Pressable

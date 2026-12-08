@@ -124,7 +124,7 @@ export async function criarTransacao(idUsuario: number, corpo: Record<string, un
     if (metaId) {
       [[meta]] = await conexao.query<RowDataPacket[]>(`SELECT id_meta AS id, nome, valor_objetivo AS objetivo
          FROM metas
-         WHERE id_meta = ? AND id_usuario = ? AND status = 'em_andamento'
+         WHERE id_meta = ? AND id_usuario = ? AND status <> 'cancelada'
          FOR UPDATE`, [metaId, idUsuario]);
       if (!meta) throw new ErroApi(400, 'A meta selecionada não está disponível.');
     }

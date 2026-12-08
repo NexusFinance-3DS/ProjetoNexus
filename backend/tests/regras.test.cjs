@@ -53,3 +53,19 @@ test('nascimento: mesma validação em fusos positivos e negativos', async () =>
     if (anterior === undefined) delete process.env.TZ; else process.env.TZ = anterior;
   }
 });
+
+const { progressoPeloSaldo, economiaDiaria } = require('../dist/servicos/financeiro');
+test('metas seguem o saldo, limitam o progresso e reabrem após despesas', () => {
+  assert.deepEqual(progressoPeloSaldo(1000, 650), { atual: 650, status: 'em_andamento' });
+  assert.deepEqual(progressoPeloSaldo(1000, 1200), { atual: 1000, status: 'concluida' });
+  assert.deepEqual(progressoPeloSaldo(1000, 700, 'concluida'), { atual: 700, status: 'em_andamento' });
+  assert.equal(progressoPeloSaldo(1000, -100).atual, 0);
+  assert.equal(progressoPeloSaldo(1000, 1200, 'cancelada').status, 'cancelada');
+  assert.equal(progressoPeloSaldo(0.3, 0.29).atual, 0.29);
+});
+test('economia diária usa dias decorridos, centavos e preserva resultado negativo', () => {
+  assert.deepEqual(economiaDiaria(100, '2026-12-08'), { valor: 12.5, dias: 8 });
+  assert.equal(economiaDiaria(-100, '2026-12-08').valor, -12.5);
+  assert.equal(economiaDiaria(10, '2026-12-03').valor, 3.33);
+  assert.equal(economiaDiaria(0, '2026-12-01').valor, 0);
+});

@@ -169,6 +169,7 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
     atual: atual,
     anterior: anterior,
     previsao: previsao,
+    economiaDiaria: economiaDiaria(atual.saldo, hoje),
     economia: {
       diferenca: diferenca,
       percentual: anterior.saldo === 0 ? null : diferenca / Math.abs(anterior.saldo) * 100
@@ -185,4 +186,14 @@ async function lerResumo(conexao: PoolConnection, idUsuario: number) {
     })).sort((a, b) => b.valor - a.valor),
     historico: historico
   };
+}
+
+// Metas comparam o mesmo patrimônio; não representam reservas separadas.
+export function progressoPeloSaldo(objetivo: number, saldo: number, status = 'em_andamento') {
+  const atual = Math.min(Math.max(0, centavos(saldo)), Math.max(0, centavos(objetivo))) / 100;
+  return { atual, status: status === 'cancelada' ? 'cancelada' : atual >= objetivo ? 'concluida' : 'em_andamento' };
+}
+export function economiaDiaria(resultado: number, dataReferencia: string) {
+  const dias = Number(dataReferencia.slice(8, 10));
+  return { valor: Math.round(centavos(resultado) / dias) / 100, dias };
 }

@@ -9,7 +9,7 @@ import { router } from 'expo-router';
 import Icon from '@expo/vector-icons/MaterialIcons';
 import { TelaAnimada } from "../../componentes/TelaAnimada";
 import { useEstilosApp } from "../../style/style";
-import { apiAutenticada, formatarReais, hoje } from "../../servicos/financeiro";
+import { apiAutenticada, hoje } from "../../servicos/financeiro";
 export default function NovaReceita() {
   const {
     cores,
@@ -27,48 +27,11 @@ export default function NovaReceita() {
   const [parcelada, setParcelada] = useState(false);
   const [parcelas, setParcelas] = useState('2');
   const [observacao, setObservacao] = useState('');
-  const [enviarParaMeta, setEnviarParaMeta] = useState(false);
-  const [metas, setMetas] = useState([]);
-  const [metaId, setMetaId] = useState('');
-  const [carregandoMetas, setCarregandoMetas] = useState(false);
-  const [erroMetas, setErroMetas] = useState('');
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [mensagemSucesso, setMensagemSucesso] = useState('');
-  async function carregarMetas() {
-    setCarregandoMetas(true);
-    setErroMetas('');
-    try {
-      const resposta = await apiAutenticada('/metas');
-      const metasAtivas = (resposta.metas || []).filter(meta => meta.status === 'em_andamento');
-      setMetas(metasAtivas);
-      setMetaId(atual => metasAtivas.some(meta => meta.id === atual) ? atual : '');
-    } catch (falha) {
-      setErroMetas(falha.message || 'Não foi possível carregar as metas.');
-    } finally {
-      setCarregandoMetas(false);
-    }
-  }
-  async function alterarEnvioParaMeta(ativo) {
-    setEnviarParaMeta(ativo);
-    setErro('');
-    if (!ativo) {
-      setMetaId('');
-      setErroMetas('');
-      return;
-    }
-    if (!metas.length) await carregarMetas();
-  }
   async function salvar() {
     if (travaEnvio.current || mensagemSucesso) return;
-    if (enviarParaMeta && !recebida) {
-      setErro('Confirme o recebimento antes de enviar para uma meta.');
-      return;
-    }
-    if (enviarParaMeta && !metaId) {
-      setErro('Selecione uma meta para receber esta receita.');
-      return;
-    }
     travaEnvio.current = true;
     setSalvando(true);
     setErro('');
@@ -81,10 +44,7 @@ export default function NovaReceita() {
         recorrente,
         parcelas: parcelada ? Number(parcelas) : 1,
         observacao,
-        status: recebida ? 'Confirmada' : 'Pendente',
-        ...(enviarParaMeta && metaId && !parcelada ? {
-          metaId
-        } : {})
+        status: recebida ? 'Confirmada' : 'Pendente'
       }));
       setMensagemSucesso(resposta.mensagem || 'Receita salva!');
     } catch (falha) {
@@ -127,7 +87,7 @@ export default function NovaReceita() {
               <Text style={estilos.listaItemTexto}>Receita parcelada</Text>
               <Text style={estilos.listaItemSecundario}>O valor informado será dividido em parcelas mensais</Text>
             </View>
-            <Switch value={parcelada} disabled={salvando} onValueChange={ativo => { setParcelada(ativo); if (ativo) { setRecorrente(false); setEnviarParaMeta(false); setMetaId(''); } }} />
+            <Switch value={parcelada} disabled={salvando} onValueChange={ativo => { setParcelada(ativo); if (ativo) { setRecorrente(false); } }} />
           </View>
           {parcelada ? <View style={estilos.campoCompleto}>
             <View style={estilos.campoCaixa}>
@@ -148,10 +108,6 @@ export default function NovaReceita() {
             </View>
             <Switch accessibilityLabel="Receita recebida" value={recebida} disabled={salvando} onValueChange={valorAuxiliar => {
               setRecebida(valorAuxiliar);
-              if (!valorAuxiliar) {
-                setEnviarParaMeta(false);
-                setMetaId('');
-              }
             }} />
           </View>
           <View style={estilos.listaItem}>
@@ -165,46 +121,7 @@ export default function NovaReceita() {
             <Switch value={recorrente} onValueChange={ativo => { setRecorrente(ativo); if (ativo) setParcelada(false); }} disabled={salvando || parcelada} />
           </View>
 
-          <View style={estilos.listaItem}>
-            <View style={estilos.iconeCaixa}>
-              <Icon name="flag" size={20} color={cores.textoPrincipal} />
-            </View>
-            <View style={estilosCompartilhados.flexivel}>
-              <Text style={estilos.listaItemTexto}>Enviar para uma meta</Text>
-              <Text style={estilos.listaItemSecundario}>Destinar esta receita para uma meta</Text>
-            </View>
-            <Switch value={enviarParaMeta} onValueChange={alterarEnvioParaMeta} disabled={salvando || !recebida || parcelada} />
-          </View>
-
-          {enviarParaMeta ? <View style={estilos.campoCompleto}>
-              <Text style={estilos.campoRotulo}>Escolha a meta</Text>
-              {carregandoMetas ? <Text style={estilos.listaItemSecundario}>Carregando metas...</Text> : null}
-              {erroMetas ? <TouchableOpacity style={estilos.listaItem} onPress={carregarMetas} disabled={carregandoMetas || salvando}>
-                  <View style={estilos.iconeCaixa}>
-                    <Icon name="refresh" size={20} color={cores.textoPrincipal} />
-                  </View>
-                  <View style={estilosCompartilhados.flexivel}>
-                    <Text style={estilos.listaItemTexto}>Tentar novamente</Text>
-                    <Text style={estilosCompartilhados.erroTexto}>{erroMetas}</Text>
-                  </View>
-                </TouchableOpacity> : null}
-              {!carregandoMetas && !erroMetas && metas.length === 0 ? <Text style={estilos.listaItemSecundario}>Nenhuma meta em andamento.</Text> : null}
-              {!carregandoMetas && !erroMetas ? metas.map(meta => {
-              const selecionada = meta.id === metaId;
-              return <TouchableOpacity key={meta.id} style={estilos.listaItem} onPress={() => setMetaId(meta.id)} disabled={salvando}>
-                        <View style={estilos.iconeCaixa}>
-                          <Icon name={selecionada ? 'radio-button-checked' : 'radio-button-unchecked'} size={20} color={selecionada ? cores.primaria : cores.textoPrincipal} />
-                        </View>
-                        <View style={estilosCompartilhados.flexivel}>
-                          <Text style={estilos.listaItemTexto}>{meta.nome}</Text>
-                          <Text style={estilos.listaItemSecundario}>
-                            {formatarReais(meta.atual)} de {formatarReais(meta.objetivo)}
-                          </Text>
-                        </View>
-                        {selecionada ? <Icon name="check" size={20} color={cores.primaria} /> : null}
-                      </TouchableOpacity>;
-            }) : null}
-            </View> : null}
+          <Text style={{ color: cores.textoSecundario, lineHeight: 20, marginVertical: 12 }}>Ao confirmar a receita, seu saldo e o progresso de todas as metas são atualizados automaticamente.</Text>
 
           <View style={estilos.campoCompleto}>
             <View style={[estilos.campoCaixa, {marginTop: 10}]}>
@@ -218,7 +135,7 @@ export default function NovaReceita() {
           <AnexoTransacao opcoes={opcoes} desabilitado={salvando} />
           {erro ? <Text style={estilosCompartilhados.erroTexto}>{erro}</Text> : null}
           <View style={estilos.salvarEnvoltorio}>
-            <TouchableOpacity style={estilos.salvarBotao} onPress={salvar} disabled={salvando || opcoes.carregando || !!opcoes.erroOpcoes || !opcoes.categoriaId || !opcoes.tipoContaId || enviarParaMeta && (!metaId || carregandoMetas || !!erroMetas)}>
+            <TouchableOpacity style={estilos.salvarBotao} onPress={salvar} disabled={salvando || opcoes.carregando || !!opcoes.erroOpcoes || !opcoes.categoriaId || !opcoes.tipoContaId}>
               <Text style={estilos.salvarBotaoTexto}>
                 {salvando ? 'Salvando...' : 'Salvar receita'}
               </Text>
@@ -235,5 +152,5 @@ export default function NovaReceita() {
 }
 // opcoes fornece categorias, contas, arquivo e prepararEnvio para montar JSON/FormData.
 // travaEnvio impede submissão simultânea; recebido/parcelado/recorrente controlam regras incompatíveis.
-// enviarParaMeta só é permitido em receita confirmada e não parcelada.
+// Receitas confirmadas atualizam o saldo usado por todas as metas.
 // salvar envia status Confirmada/Pendente e exibe modal antes de navegar ao fluxo.

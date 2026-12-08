@@ -12,7 +12,8 @@
     "desenvolver": "tsx watch src/servidor.ts",
     "iniciar": "node dist/servidor.js",
     "compilar": "tsc",
-    "migrar": "tsx src/bancoDados/migrar.ts"
+    "migrar": "tsx src/bancoDados/migrar.ts",
+    "seed:demo": "tsx src/bancoDados/demonstracao.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",

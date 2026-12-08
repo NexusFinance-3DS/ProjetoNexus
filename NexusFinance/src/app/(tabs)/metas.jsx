@@ -51,7 +51,7 @@ export default function Metas() {
   const [metaParaExcluir, setMetaParaExcluir] = useState(null);
   const [nomeMeta, setNomeMeta] = useState('');
   const [valorMeta, setValorMeta] = useState('');
-  const [valorAtual, setValorAtual] = useState('');
+  const [saldoBase, setSaldoBase] = useState(0);
   const lista = useRef(null);
   const [aba, setAba] = useState(ABAS[0]);
   const [pagina, setPagina] = useState(1);
@@ -64,6 +64,7 @@ export default function Metas() {
     try {
       const resposta = await apiAutenticada('/metas');
       setMetas(resposta.metas);
+      setSaldoBase(resposta.saldoBase);
       setErro('');
     } catch (falha) {
       setErro(falha.message);
@@ -77,7 +78,6 @@ export default function Metas() {
   function limparFormulario() {
     setNomeMeta('');
     setValorMeta('');
-    setValorAtual('');
     setMetaSelecionada(null);
     setModoEdicao(false);
   }
@@ -96,20 +96,14 @@ export default function Metas() {
     setModoEdicao(true);
     setNomeMeta(item.nome);
     setValorMeta(valorParaInput(item.objetivo));
-    setValorAtual(valorParaInput(item.atual));
     setErro('');
     setModalVisivel(true);
   }
   async function salvarMeta() {
     if (travaEnvio.current) return;
     const objetivoNumerico = moedaParaNumero(valorMeta);
-    const atualNumerico = valorAtual ? moedaParaNumero(valorAtual) : 0;
     if (!Number.isFinite(objetivoNumerico) || objetivoNumerico <= 0) {
       setErro('Informe um valor válido para a meta.');
-      return;
-    }
-    if (!Number.isFinite(atualNumerico) || atualNumerico < 0) {
-      setErro('Informe um valor atual válido.');
       return;
     }
     travaEnvio.current = true;
@@ -121,8 +115,7 @@ export default function Metas() {
         method: modoEdicao ? 'PUT' : 'POST',
         body: JSON.stringify({
           nome: nomeMeta,
-          objetivo: objetivoNumerico,
-          atual: atualNumerico
+          objetivo: objetivoNumerico
         })
       });
       fecharModal();
@@ -217,6 +210,7 @@ export default function Metas() {
         setAba(opcao);
         mudarPagina(1);
       }} />
+      <Text style={{ color: cores.textoSecundario, marginBottom: 16, lineHeight: 20 }}>Saldo base: {formatarReais(saldoBase)}. Cada meta acompanha esse mesmo saldo; os valores não se somam.</Text>
       <FlatList
         ref={lista}
         data={filtradas.slice((paginaAtual - 1) * LIMITE, paginaAtual * LIMITE)}
@@ -241,8 +235,9 @@ export default function Metas() {
               <CampoFormulario accessibilityLabel="Nome da meta" style={estilos.campo} maxLength={150} value={nomeMeta} onChangeText={setNomeMeta} />
               <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Qual é o valor da meta?</Text>
               <CampoFormulario accessibilityLabel="Valor da meta" style={estilos.campo} keyboardType="decimal-pad" value={valorMeta} onChangeText={setValorMeta} mask="currency" />
-              <Text style={{ color: cores.textoSecundario, fontSize: 14, fontWeight: '600', marginHorizontal: 4, marginBottom: 6 }}>Quanto você já guardou?</Text>
-              <CampoFormulario accessibilityLabel="Valor já guardado" style={estilos.campo} keyboardType="decimal-pad" value={valorAtual} onChangeText={setValorAtual} mask="currency" />
+              <Text style={{ color: cores.textoSecundario, lineHeight: 21, marginBottom: 16 }}>
+                O progresso usa automaticamente seu saldo: {formatarReais(saldoBase)}. Receitas e despesas confirmadas atualizam todas as metas. Nenhum valor é reservado.
+              </Text>
               {erro ? <Text style={estilosCompartilhados.erroTexto}>{erro}</Text> : null}
               <View style={estilos.modalBotoes}>
                 <TouchableOpacity style={estilos.cancelar} onPress={fecharModal} disabled={salvando}>
@@ -286,7 +281,7 @@ export default function Metas() {
 }
 
 // Gerencia metas financeiras do usuário.
-// Permite criar, ajustar valor atual e acompanhar progresso até o objetivo.
+// Permite definir objetivos e acompanhar automaticamente o saldo.
 // valorParaInput transforma número em texto brasileiro com duas casas.
 // moedaParaNumero aceita vírgula, ponto decimal ou separador de milhar brasileiro.
 // progresso limita o percentual em 100; concluida identifica meta concluída pelo status ou progresso.
